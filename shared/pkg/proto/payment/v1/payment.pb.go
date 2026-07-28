@@ -7,13 +7,12 @@
 package paymentv1
 
 import (
-	reflect "reflect"
-	sync "sync"
-	unsafe "unsafe"
-
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	reflect "reflect"
+	sync "sync"
+	unsafe "unsafe"
 )
 
 const (
@@ -196,9 +195,9 @@ const file_payment_v1_payment_proto_rawDesc = "" +
 	"order_uuid\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\torderUuid\x12%\n" +
 	"\tuser_uuid\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\buserUuid\x12L\n" +
 	"\x0epayment_method\x18\x03 \x01(\x0e2\x19.payment.v1.PaymentMethodB\n" +
-	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\rpaymentMethod\"=\n" +
-	"\x10PayOrderResponse\x12)\n" +
-	"\x10transaction_uuid\x18\x01 \x01(\tR\x0ftransactionUuid*\xa3\x01\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\rpaymentMethod\"G\n" +
+	"\x10PayOrderResponse\x123\n" +
+	"\x10transaction_uuid\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x0ftransactionUuid*\xa3\x01\n" +
 	"\rPaymentMethod\x12\x1e\n" +
 	"\x1aPAYMENT_METHOD_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13PAYMENT_METHOD_CARD\x10\x01\x12\x16\n" +
@@ -220,15 +219,13 @@ func file_payment_v1_payment_proto_rawDescGZIP() []byte {
 	return file_payment_v1_payment_proto_rawDescData
 }
 
-var (
-	file_payment_v1_payment_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-	file_payment_v1_payment_proto_msgTypes  = make([]protoimpl.MessageInfo, 2)
-	file_payment_v1_payment_proto_goTypes   = []any{
-		PaymentMethod(0),         // 0: payment.v1.PaymentMethod
-		(*PayOrderRequest)(nil),  // 1: payment.v1.PayOrderRequest
-		(*PayOrderResponse)(nil), // 2: payment.v1.PayOrderResponse
-	}
-)
+var file_payment_v1_payment_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_payment_v1_payment_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_payment_v1_payment_proto_goTypes = []any{
+	(PaymentMethod)(0),       // 0: payment.v1.PaymentMethod
+	(*PayOrderRequest)(nil),  // 1: payment.v1.PayOrderRequest
+	(*PayOrderResponse)(nil), // 2: payment.v1.PayOrderResponse
+}
 var file_payment_v1_payment_proto_depIdxs = []int32{
 	0, // 0: payment.v1.PayOrderRequest.payment_method:type_name -> payment.v1.PaymentMethod
 	1, // 1: payment.v1.PaymentService.PayOrder:input_type -> payment.v1.PayOrderRequest

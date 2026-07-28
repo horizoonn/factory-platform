@@ -14,15 +14,18 @@ import (
 	paymentpb "github.com/horizoonn/factory-platform/shared/pkg/proto/payment/v1"
 )
 
-func (s *Server) PayOrder(ctx context.Context, req *paymentpb.PayOrderRequest) (*paymentpb.PayOrderResponse, error) {
+func (s *Server) PayOrder(
+	ctx context.Context,
+	req *paymentpb.PayOrderRequest,
+) (*paymentpb.PayOrderResponse, error) {
 	orderID, err := uuid.Parse(req.GetOrderUuid())
-	if err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid order uuid")
+	if err != nil || orderID == uuid.Nil {
+		return nil, status.Error(codes.InvalidArgument, "invalid order uuid")
 	}
 
 	userID, err := uuid.Parse(req.GetUserUuid())
-	if err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "invalid user uuid")
+	if err != nil || userID == uuid.Nil {
+		return nil, status.Error(codes.InvalidArgument, "invalid user uuid")
 	}
 
 	paymentMethod, err := converter.PaymentMethodToDomain(req.GetPaymentMethod())
@@ -34,27 +37,26 @@ func (s *Server) PayOrder(ctx context.Context, req *paymentpb.PayOrderRequest) (
 		return nil, status.Error(codes.InvalidArgument, "invalid payment_method")
 	}
 
-	result, err := s.service.PayOrder(ctx, servicedto.PayOrderRequest{
+	result, err := s.service.PayOrder(ctx, servicedto.PayOrderInput{
 		OrderID:       orderID,
 		UserID:        userID,
 		PaymentMethod: paymentMethod,
 	})
 	if err != nil {
-		if errors.Is(err, domain.ErrInvalidPaymentMethod) ||
-			errors.Is(err, domain.ErrUserIDRequired) ||
-			errors.Is(err, domain.ErrOrderIDRequired) {
+		switch {
+		case errors.Is(err, context.Canceled):
+			return nil, status.Error(codes.Canceled, "request canceled")
+		case errors.Is(err, context.DeadlineExceeded):
+			return nil, status.Error(codes.DeadlineExceeded, "request deadline exceeded")
+		case errors.Is(err, domain.ErrInvalidPaymentMethod),
+			errors.Is(err, domain.ErrUserIDRequired),
+			errors.Is(err, domain.ErrOrderIDRequired):
 			return nil, status.Error(codes.InvalidArgument, err.Error())
+		case errors.Is(err, domain.ErrPaymentConflict):
+			return nil, status.Error(codes.AlreadyExists, err.Error())
+		default:
+			return nil, status.Error(codes.Internal, "internal error")
 		}
-
-		if errors.Is(err, context.Canceled) {
-			return nil, status.Error(codes.Canceled, err.Error())
-		}
-
-		if errors.Is(err, context.DeadlineExceeded) {
-			return nil, status.Error(codes.DeadlineExceeded, err.Error())
-		}
-
-		return nil, status.Error(codes.Internal, "internal error")
 	}
 
 	return &paymentpb.PayOrderResponse{

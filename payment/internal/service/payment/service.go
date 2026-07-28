@@ -1,17 +1,33 @@
 package payment
 
 import (
+	"context"
+
 	"github.com/google/uuid"
+
+	"github.com/horizoonn/factory-platform/payment/internal/domain"
 )
 
-type Service struct {
-	transactionIDGenerator TransactionIDGenerator
+type Repository interface {
+	CreatePayment(
+		ctx context.Context,
+		payment domain.Payment,
+	) (domain.Payment, error)
 }
 
-func NewService() *Service {
+type IDGenerator func() (uuid.UUID, error)
+
+type Service struct {
+	repository  Repository
+	idGenerator IDGenerator
+}
+
+func NewService(
+	repository Repository,
+	idGenerator IDGenerator,
+) *Service {
 	return &Service{
-		transactionIDGenerator: uuid.New,
+		repository:  repository,
+		idGenerator: idGenerator,
 	}
 }
-
-type TransactionIDGenerator func() uuid.UUID

@@ -80,7 +80,7 @@ flowchart TB
 | --- | --- | --- | --- |
 | `order` | HTTP `:8080`, Kafka producer/consumer | Управляет жизненным циклом заказа и координирует оплату | PostgreSQL `:5434` |
 | `inventory` | HTTP `:8082`, gRPC `:50051` | Хранит детали, фильтрует их и возвращает цены | PostgreSQL `:5433` |
-| `payment` | gRPC `:50052` | Регистрирует оплату и создаёт UUID транзакции | — |
+| `payment` | gRPC `:50052` | Идемпотентно регистрирует платёж и возвращает UUID транзакции | PostgreSQL `:5437` |
 | `assembly` | Kafka consumer/producer | Планирует сборку оплаченного корабля и публикует результат | PostgreSQL `:5435` |
 | `platform` | Go packages | Общие адаптеры PostgreSQL, Kafka, логирования и тестовой инфраструктуры | — |
 | `shared` | OpenAPI и Protobuf | Межсервисные контракты и сгенерированный код | — |
@@ -99,7 +99,7 @@ PENDING_PAYMENT ── pay ──> PAID ── ShipAssembled ──> COMPLETED
 
 1. OrderService получает заказ и проверяет его состояние.
 2. InventoryService предоставляет данные о деталях при создании заказа.
-3. PaymentService возвращает идентификатор платёжной транзакции.
+3. PaymentService идемпотентно возвращает идентификатор платёжной транзакции.
 4. В одной транзакции PostgreSQL заказ переводится в `PAID`, а `OrderPaid` сохраняется в outbox.
 5. Dispatcher публикует событие в топик `order.paid.v1`.
 6. AssemblyService принимает событие и планирует `ShipAssembled` через delayed outbox.
@@ -115,7 +115,7 @@ PENDING_PAYMENT ── pay ──> PAID ── ShipAssembled ──> COMPLETED
 
 ### Изоляция данных
 
-OrderService, InventoryService и AssemblyService используют отдельные экземпляры PostgreSQL и не обращаются к таблицам друг друга. Изменения между границами сервисов передаются только через публичные gRPC-контракты и Kafka-события. PaymentService не хранит состояние в базе данных.
+OrderService, InventoryService, PaymentService и AssemblyService используют отдельные экземпляры PostgreSQL и не обращаются к таблицам друг друга. Изменения между границами сервисов передаются только через публичные gRPC-контракты и Kafka-события. PaymentService хранит одну платёжную транзакцию для каждого заказа, поэтому повторный запрос с теми же данными возвращает ранее созданный UUID.
 
 ### Transactional Outbox и Inbox
 
