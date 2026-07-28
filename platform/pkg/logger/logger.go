@@ -15,8 +15,9 @@ import (
 type contextKey string
 
 const (
-	traceIDKey contextKey = "trace_id"
-	userIDKey  contextKey = "user_id"
+	requestIDKey contextKey = "request_id"
+	traceIDKey   contextKey = "trace_id"
+	userIDKey    contextKey = "user_id"
 )
 
 var globalLogger atomic.Pointer[Logger]
@@ -54,7 +55,7 @@ func New(config Config) (*Logger, error) {
 		return nil, err
 	}
 
-	zapLogger, err := zapConfig.Build(zap.AddCallerSkip(2))
+	zapLogger, err := zapConfig.Build(zap.AddCallerSkip(1))
 	if err != nil {
 		return nil, fmt.Errorf("build zap logger: %w", err)
 	}
@@ -73,7 +74,10 @@ func buildZapConfig(config Config) (zap.Config, zap.AtomicLevel, error) {
 
 	level, err := zap.ParseAtomicLevel(levelText)
 	if err != nil {
-		return zap.Config{}, zap.AtomicLevel{}, fmt.Errorf("parse log level: %w", err)
+		return zap.Config{}, zap.AtomicLevel{}, fmt.Errorf(
+			"parse log level: %w",
+			err,
+		)
 	}
 
 	zapConfig := zap.NewProductionConfig()
@@ -121,6 +125,7 @@ func InitForBenchmark() {
 	SetNopLogger()
 }
 
+// Default returns the process-wide logger installed by Init or InitWithConfig.
 func Default() *Logger {
 	log := globalLogger.Load()
 	if log == nil {
@@ -146,28 +151,44 @@ func WithTraceID(ctx context.Context, traceID string) context.Context {
 	return context.WithValue(ctx, traceIDKey, traceID)
 }
 
+func WithRequestID(ctx context.Context, requestID string) context.Context {
+	return context.WithValue(ctx, requestIDKey, requestID)
+}
+
 func WithUserID(ctx context.Context, userID string) context.Context {
 	return context.WithValue(ctx, userIDKey, userID)
 }
 
 func Debug(ctx context.Context, msg string, fields ...zap.Field) {
-	Default().Debug(ctx, msg, fields...)
+	defaultWithCallerSkip().Debug(ctx, msg, fields...)
 }
 
 func Info(ctx context.Context, msg string, fields ...zap.Field) {
-	Default().Info(ctx, msg, fields...)
+	defaultWithCallerSkip().Info(ctx, msg, fields...)
 }
 
 func Warn(ctx context.Context, msg string, fields ...zap.Field) {
-	Default().Warn(ctx, msg, fields...)
+	defaultWithCallerSkip().Warn(ctx, msg, fields...)
 }
 
 func Error(ctx context.Context, msg string, fields ...zap.Field) {
-	Default().Error(ctx, msg, fields...)
+	defaultWithCallerSkip().Error(ctx, msg, fields...)
 }
 
 func Fatal(ctx context.Context, msg string, fields ...zap.Field) {
-	Default().Fatal(ctx, msg, fields...)
+	defaultWithCallerSkip().Fatal(ctx, msg, fields...)
+}
+
+func defaultWithCallerSkip() *Logger {
+	log := Default()
+	if log == nil || log.zapLogger == nil {
+		return NewNop()
+	}
+
+	return &Logger{
+		zapLogger: log.zapLogger.WithOptions(zap.AddCallerSkip(1)),
+		level:     log.level,
+	}
 }
 
 func (l *Logger) Sync() error {
@@ -242,7 +263,11 @@ func fieldsFromContext(ctx context.Context) []zap.Field {
 		return nil
 	}
 
-	fields := make([]zap.Field, 0, 2)
+	fields := make([]zap.Field, 0, 3)
+
+	if requestID, ok := ctx.Value(requestIDKey).(string); ok && requestID != "" {
+		fields = append(fields, zap.String(string(requestIDKey), requestID))
+	}
 
 	if traceID, ok := ctx.Value(traceIDKey).(string); ok && traceID != "" {
 		fields = append(fields, zap.String(string(traceIDKey), traceID))

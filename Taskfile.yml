@@ -50,14 +50,16 @@ vars:
   INVENTORY_ENV_FILE: '{{.ROOT_DIR}}/deploy/env/inventory.env'
   PAYMENT_ENV_FILE: '{{.ROOT_DIR}}/deploy/env/payment.env'
   ORDER_ENV_FILE: '{{.ROOT_DIR}}/deploy/env/order.env'
+  IAM_ENV_FILE: '{{.ROOT_DIR}}/deploy/env/iam.env'
   CORE_COMPOSE_FILE: '{{.ROOT_DIR}}/deploy/compose/core/docker-compose.yml'
   ASSEMBLY_COMPOSE_FILE: '{{.ROOT_DIR}}/deploy/compose/assembly/docker-compose.yaml'
   INVENTORY_COMPOSE_FILE: '{{.ROOT_DIR}}/deploy/compose/inventory/docker-compose.yaml'
   PAYMENT_COMPOSE_FILE: '{{.ROOT_DIR}}/deploy/compose/payment/docker-compose.yaml'
   ORDER_COMPOSE_FILE: '{{.ROOT_DIR}}/deploy/compose/order/docker-compose.yaml'
+  IAM_COMPOSE_FILE: '{{.ROOT_DIR}}/deploy/compose/iam/docker-compose.yml'
 
   MODULES: assembly inventory order payment platform iam notification shared
-  SERVICES: core,assembly,inventory,order,payment
+  SERVICES: core,assembly,inventory,order,payment,iam
 
 tasks:
   install-formatters:
@@ -541,6 +543,19 @@ tasks:
         docker compose --env-file {{.PAYMENT_ENV_FILE}} -f {{.PAYMENT_COMPOSE_FILE}} config --quiet
         docker compose --env-file {{.PAYMENT_ENV_FILE}} -f {{.PAYMENT_COMPOSE_FILE}} up -d --build --wait
 
+  compose:up:payment:
+    desc: "Запуск Postgres для PaymentService"
+    deps: [infra:network]
+    preconditions:
+      - sh: test -f {{.PAYMENT_ENV_FILE}}
+        msg: "Создай deploy/env/payment.env через task env:generate"
+      - sh: test -f {{.PAYMENT_COMPOSE_FILE}}
+        msg: "Не найден {{.PAYMENT_COMPOSE_FILE}}"
+    cmds:
+      - |
+        docker compose --env-file {{.PAYMENT_ENV_FILE}} -f {{.PAYMENT_COMPOSE_FILE}} config --quiet
+        docker compose --env-file {{.PAYMENT_ENV_FILE}} -f {{.PAYMENT_COMPOSE_FILE}} up -d --wait postgres-payment
+
   compose:up:order:
     desc: "Запуск Postgres для OrderService"
     deps: [infra:network]
@@ -579,7 +594,7 @@ tasks:
         docker compose --env-file {{.ORDER_ENV_FILE}} -f {{.ORDER_COMPOSE_FILE}} down
 
   compose:down:payment:
-    desc: "Остановка PaymentService"
+    desc: "Остановка PaymentService и Postgres"
     preconditions:
       - sh: test -f {{.PAYMENT_ENV_FILE}}
         msg: "Создай deploy/env/payment.env через task env:generate"
@@ -589,17 +604,44 @@ tasks:
       - |
         docker compose --env-file {{.PAYMENT_ENV_FILE}} -f {{.PAYMENT_COMPOSE_FILE}} down
 
+  compose:up:iam:
+    desc: "Запуск Postgres и Redis для IAMService"
+    deps: [infra:network]
+    preconditions:
+      - sh: test -f {{.IAM_ENV_FILE}}
+        msg: "Создай deploy/env/iam.env через task env:generate"
+      - sh: test -f {{.IAM_COMPOSE_FILE}}
+        msg: "Не найден {{.IAM_COMPOSE_FILE}}"
+    cmds:
+      - |
+        docker compose --env-file {{.IAM_ENV_FILE}} -f {{.IAM_COMPOSE_FILE}} config --quiet
+        docker compose --env-file {{.IAM_ENV_FILE}} -f {{.IAM_COMPOSE_FILE}} up -d --wait postgres-iam redis-iam
+
+  compose:down:iam:
+    desc: "Остановка Postgres и Redis для IAMService"
+    preconditions:
+      - sh: test -f {{.IAM_ENV_FILE}}
+        msg: "Создай deploy/env/iam.env через task env:generate"
+      - sh: test -f {{.IAM_COMPOSE_FILE}}
+        msg: "Не найден {{.IAM_COMPOSE_FILE}}"
+    cmds:
+      - |
+        docker compose --env-file {{.IAM_ENV_FILE}} -f {{.IAM_COMPOSE_FILE}} down
+
   env:up:
     desc: "Запуск локальной инфраструктуры: Kafka и локальные БД"
     cmds:
       - task: compose:up:core
       - task: compose:up:assembly
       - task: compose:up:inventory
+      - task: compose:up:payment
       - task: compose:up:order
+      - task: compose:up:iam
 
   env:down:
     desc: "Остановка локальной инфраструктуры"
     cmds:
+      - task: compose:down:iam
       - task: compose:down:order
       - task: compose:down:payment
       - task: compose:down:inventory
@@ -775,12 +817,26 @@ tasks:
           "host=$POSTGRES_HOST port=$POSTGRES_PORT user=$POSTGRES_USER password=$POSTGRES_PASSWORD dbname=$POSTGRES_DB sslmode=$POSTGRES_SSL_MODE" \
           up
 
+  db:migrate:payment:
+    desc: "Запуск миграций payment"
+    deps: [install-goose]
+    dotenv: ['deploy/env/payment.env']
+    preconditions:
+      - sh: test -f deploy/env/payment.env
+        msg: "Создай deploy/env/payment.env через task env:generate"
+    cmds:
+      - |
+        {{.GOOSE}} -dir payment/migrations postgres \
+          "host=$POSTGRES_HOST port=$POSTGRES_PORT user=$POSTGRES_USER password=$POSTGRES_PASSWORD dbname=$POSTGRES_DB sslmode=$POSTGRES_SSL_MODE" \
+          up
+
   db:migrate:all:
     desc: "Запуск миграций всех локальных БД"
     aliases: [db:migrate]
     cmds:
       - task: db:migrate:assembly
       - task: db:migrate:inventory
+      - task: db:migrate:payment
       - task: db:migrate:order
 
   db:status:order:
@@ -806,6 +862,32 @@ tasks:
     cmds:
       - |
         {{.GOOSE}} -dir order/migrations postgres \
+          "host=$POSTGRES_HOST port=$POSTGRES_PORT user=$POSTGRES_USER password=$POSTGRES_PASSWORD dbname=$POSTGRES_DB sslmode=$POSTGRES_SSL_MODE" \
+          down
+
+  db:status:payment:
+    desc: "Статус миграций payment"
+    deps: [install-goose]
+    dotenv: ['deploy/env/payment.env']
+    preconditions:
+      - sh: test -f deploy/env/payment.env
+        msg: "Создай deploy/env/payment.env через task env:generate"
+    cmds:
+      - |
+        {{.GOOSE}} -dir payment/migrations postgres \
+          "host=$POSTGRES_HOST port=$POSTGRES_PORT user=$POSTGRES_USER password=$POSTGRES_PASSWORD dbname=$POSTGRES_DB sslmode=$POSTGRES_SSL_MODE" \
+          status
+
+  db:rollback:payment:
+    desc: "Откат последней миграции payment"
+    deps: [install-goose]
+    dotenv: ['deploy/env/payment.env']
+    preconditions:
+      - sh: test -f deploy/env/payment.env
+        msg: "Создай deploy/env/payment.env через task env:generate"
+    cmds:
+      - |
+        {{.GOOSE}} -dir payment/migrations postgres \
           "host=$POSTGRES_HOST port=$POSTGRES_PORT user=$POSTGRES_USER password=$POSTGRES_PASSWORD dbname=$POSTGRES_DB sslmode=$POSTGRES_SSL_MODE" \
           down
 

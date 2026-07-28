@@ -14,7 +14,10 @@ type Server struct {
 }
 
 type PaymentService interface {
-	PayOrder(ctx context.Context, req servicedto.PayOrderRequest) (servicedto.PayOrderResponse, error)
+	PayOrder(
+		ctx context.Context,
+		input servicedto.PayOrderInput,
+	) (servicedto.PayOrderResult, error)
 }
 
 func NewServer(service PaymentService) *Server {

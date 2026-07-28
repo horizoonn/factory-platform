@@ -11,6 +11,23 @@ template-data:
   unroll-variadic: true
 
 packages:
+  github.com/horizoonn/factory-platform/assembly/internal/config:
+    config:
+      dir: "assembly/internal/config/mocks"
+    interfaces:
+      Config:
+        config:
+          filename: "mock_config.go"
+          structname: "MockConfig"
+      MigrationsConfig:
+        config:
+          filename: "mock_migrations_config.go"
+          structname: "MockMigrationsConfig"
+      AppConfig:
+        config:
+          filename: "mock_app_config.go"
+          structname: "MockAppConfig"
+
   github.com/horizoonn/factory-platform/assembly/internal/service/assembly:
     config:
       dir: "assembly/internal/service/mocks"
@@ -44,6 +61,35 @@ packages:
       PaymentClient:
       OrderPaidEncoder:
 
+  github.com/horizoonn/factory-platform/order/internal/config:
+    config:
+      dir: "order/internal/config/mocks"
+    interfaces:
+      Config:
+        config:
+          filename: "mock_config.go"
+          structname: "MockConfig"
+      OrderHTTPConfig:
+        config:
+          filename: "mock_order_http_config.go"
+          structname: "MockOrderHTTPConfig"
+      InventoryGRPCConfig:
+        config:
+          filename: "mock_inventory_grpc_config.go"
+          structname: "MockInventoryGRPCConfig"
+      PaymentGRPCConfig:
+        config:
+          filename: "mock_payment_grpc_config.go"
+          structname: "MockPaymentGRPCConfig"
+      MigrationsConfig:
+        config:
+          filename: "mock_migrations_config.go"
+          structname: "MockMigrationsConfig"
+      AppConfig:
+        config:
+          filename: "mock_app_config.go"
+          structname: "MockAppConfig"
+
   github.com/horizoonn/factory-platform/order/internal/outbox/dispatcher:
     config:
       dir: "order/internal/outbox/mocks"
@@ -65,3 +111,88 @@ packages:
       filename: "mock_part_service.go"
     interfaces:
       Repository:
+
+  github.com/horizoonn/factory-platform/inventory/internal/config:
+    config:
+      dir: "inventory/internal/config/mocks"
+    interfaces:
+      Config:
+        config:
+          filename: "mock_config.go"
+          structname: "MockConfig"
+      InventoryGRPCConfig:
+        config:
+          filename: "mock_inventory_grpc_config.go"
+          structname: "MockInventoryGRPCConfig"
+      InventoryHTTPConfig:
+        config:
+          filename: "mock_inventory_http_config.go"
+          structname: "MockInventoryHTTPConfig"
+      MigrationsConfig:
+        config:
+          filename: "mock_migrations_config.go"
+          structname: "MockMigrationsConfig"
+      AppConfig:
+        config:
+          filename: "mock_app_config.go"
+          structname: "MockAppConfig"
+
+  github.com/horizoonn/factory-platform/payment/internal/config:
+    config:
+      dir: "payment/internal/config/mocks"
+    interfaces:
+      Config:
+        config:
+          filename: "mock_config.go"
+          structname: "MockConfig"
+      PaymentGRPCConfig:
+        config:
+          filename: "mock_payment_grpc_config.go"
+          structname: "MockPaymentGRPCConfig"
+      MigrationsConfig:
+        config:
+          filename: "mock_migrations_config.go"
+          structname: "MockMigrationsConfig"
+      AppConfig:
+        config:
+          filename: "mock_app_config.go"
+          structname: "MockAppConfig"
+
+  github.com/horizoonn/factory-platform/payment/internal/service/payment:
+    config:
+      dir: "payment/internal/service/mocks"
+      filename: "mock_payment_service.go"
+    interfaces:
+      Repository:
+
+  github.com/horizoonn/factory-platform/payment/internal/api/payment/v1:
+    config:
+      dir: "payment/internal/api/payment/v1/mocks"
+      filename: "mock_payment_service.go"
+    interfaces:
+      PaymentService:
+
+  github.com/horizoonn/factory-platform/iam/internal/config:
+    config:
+      dir: "iam/internal/config/mocks"
+    interfaces:
+      Config:
+        config:
+          filename: "mock_config.go"
+          structname: "MockConfig"
+      IAMGRPCConfig:
+        config:
+          filename: "mock_iam_grpc_config.go"
+          structname: "MockIAMGRPCConfig"
+      MigrationsConfig:
+        config:
+          filename: "mock_migrations_config.go"
+          structname: "MockMigrationsConfig"
+      AppConfig:
+        config:
+          filename: "mock_app_config.go"
+          structname: "MockAppConfig"
+      SessionConfig:
+        config:
+          filename: "mock_session_config.go"
+          structname: "MockSessionConfig"

@@ -31,5 +31,5 @@ enum PaymentMethod {
 
 // PayOrderResponse — ответ с UUID транзакции.
 message PayOrderResponse {
-    string transaction_uuid = 1;
+    string transaction_uuid = 1 [(buf.validate.field).string.uuid = true];
 }

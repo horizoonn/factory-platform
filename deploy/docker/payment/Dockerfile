@@ -32,10 +32,12 @@ RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 WORKDIR /app
 
 COPY --from=builder --chown=appuser:appgroup /out/app-payment ./app-payment
+COPY --from=builder --chown=appuser:appgroup /app/payment/migrations ./migrations
 COPY --from=builder /out/grpc-health-probe /bin/grpc-health-probe
 
 ENV PAYMENT_GRPC_HOST=0.0.0.0 \
-    PAYMENT_GRPC_PORT=50052
+    PAYMENT_GRPC_PORT=50052 \
+    PAYMENT_MIGRATIONS_DIR=/app/migrations
 
 EXPOSE 50052
 

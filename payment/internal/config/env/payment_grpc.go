@@ -18,6 +18,9 @@ func NewPaymentGRPCConfig() (paymentGRPCConfig, error) {
 	if err := envconfig.Process("PAYMENT_GRPC", &config); err != nil {
 		return paymentGRPCConfig{}, fmt.Errorf("process payment grpc envconfig: %w", err)
 	}
+	if err := validateAddress(config.Host, config.Port); err != nil {
+		return paymentGRPCConfig{}, fmt.Errorf("validate payment grpc config: %w", err)
+	}
 
 	return config, nil
 }
