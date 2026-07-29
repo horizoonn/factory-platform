@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -27,7 +28,7 @@ func TestPartRepository_GetPart(t *testing.T) {
 		Description:   "primary engine",
 		Price:         1250.50,
 		StockQuantity: 7,
-		Category:      domain.CATEGORY_ENGINE,
+		Category:      domain.CategoryEngine,
 		Dimensions: &domain.Dimensions{
 			Length: 12.5,
 			Width:  3.2,
@@ -77,7 +78,7 @@ func TestPartRepository_GetPartNullableJSONAndEmptyCollections(t *testing.T) {
 		Description:   "part without optional json fields",
 		Price:         0.01,
 		StockQuantity: 0,
-		Category:      domain.CATEGORY_PORTHOLE,
+		Category:      domain.CategoryPorthole,
 		Tags:          []string{},
 		Metadata:      map[string]*domain.Value{},
 	})
@@ -104,6 +105,21 @@ func TestPartRepository_GetPartNotFound(t *testing.T) {
 	assert.True(t, errors.Is(err, domain.ErrNotFound))
 }
 
+func TestPartRepository_GetPartContextCanceled(t *testing.T) {
+	testEnv.truncateParts(t)
+
+	repository := partrepo.NewRepository(testEnv.pool)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := repository.GetPart(
+		ctx,
+		uuid.MustParse("7d4a1f4f-07cc-48b2-b7c7-f6201f981405"),
+	)
+
+	require.ErrorIs(t, err, context.Canceled)
+}
+
 func TestPartRepository_ListParts(t *testing.T) {
 	testEnv.truncateParts(t)
 
@@ -114,7 +130,7 @@ func TestPartRepository_ListParts(t *testing.T) {
 		Description:   "primary engine",
 		Price:         1250.50,
 		StockQuantity: 7,
-		Category:      domain.CATEGORY_ENGINE,
+		Category:      domain.CategoryEngine,
 		Manufacturer: &domain.Manufacturer{
 			Name:    "ACME",
 			Country: "USA",
@@ -128,7 +144,7 @@ func TestPartRepository_ListParts(t *testing.T) {
 		Description:   "backup fuel",
 		Price:         300,
 		StockQuantity: 11,
-		Category:      domain.CATEGORY_FUEL,
+		Category:      domain.CategoryFuel,
 		Manufacturer: &domain.Manufacturer{
 			Name:    "Fuel Corp",
 			Country: "Germany",
@@ -138,7 +154,7 @@ func TestPartRepository_ListParts(t *testing.T) {
 	})
 
 	parts, err := repository.ListParts(testContext(t), domain.PartsFilter{
-		Categories:            []domain.Category{domain.CATEGORY_ENGINE},
+		Categories:            []domain.Category{domain.CategoryEngine},
 		ManufacturerCountries: []string{"USA"},
 		Tags:                  []string{"critical"},
 	})
@@ -159,7 +175,7 @@ func TestPartRepository_ListPartsByName(t *testing.T) {
 		Description:   "special characters in name",
 		Price:         42,
 		StockQuantity: 3,
-		Category:      domain.CATEGORY_PORTHOLE,
+		Category:      domain.CategoryPorthole,
 		Tags:          []string{"seal"},
 	})
 	insertPart(t, partFixture{
@@ -168,7 +184,7 @@ func TestPartRepository_ListPartsByName(t *testing.T) {
 		Description:   "another seal",
 		Price:         24,
 		StockQuantity: 4,
-		Category:      domain.CATEGORY_PORTHOLE,
+		Category:      domain.CategoryPorthole,
 		Tags:          []string{"seal"},
 	})
 
@@ -192,7 +208,7 @@ func TestPartRepository_ListPartsEmptyResult(t *testing.T) {
 		Description:   "primary engine",
 		Price:         1250.50,
 		StockQuantity: 7,
-		Category:      domain.CATEGORY_ENGINE,
+		Category:      domain.CategoryEngine,
 		Tags:          []string{"engine"},
 	})
 
@@ -202,6 +218,85 @@ func TestPartRepository_ListPartsEmptyResult(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Empty(t, parts)
+}
+
+func TestPartRepository_ListPartsContextCanceled(t *testing.T) {
+	testEnv.truncateParts(t)
+
+	repository := partrepo.NewRepository(testEnv.pool)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	parts, err := repository.ListParts(ctx, domain.PartsFilter{})
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Nil(t, parts)
+}
+
+func TestPartRepository_ExplicitUpdatedAt(t *testing.T) {
+	testEnv.truncateParts(t)
+
+	repository := partrepo.NewRepository(testEnv.pool)
+	part := insertPart(t, partFixture{
+		ID:            uuid.MustParse("7d4a1f4f-07cc-48b2-b7c7-f6201f981401"),
+		Name:          "warp engine",
+		Description:   "primary engine",
+		Price:         1250.50,
+		StockQuantity: 7,
+		Category:      domain.CategoryEngine,
+	})
+	updatedAt := time.Date(2026, time.July, 28, 12, 0, 0, 0, time.UTC)
+
+	_, err := testEnv.pool.Exec(
+		testContext(t),
+		`
+			UPDATE platform.parts
+			SET
+				stock_quantity = $1,
+				updated_at = $2
+			WHERE id = $3
+		`,
+		int64(6),
+		updatedAt,
+		part.ID,
+	)
+	require.NoError(t, err)
+
+	updated, err := repository.GetPart(testContext(t), part.ID)
+
+	require.NoError(t, err)
+	assert.Equal(t, int64(6), updated.StockQuantity)
+	assert.WithinDuration(t, updatedAt, updated.UpdatedAt, 0)
+}
+
+func TestPartRepository_RejectsUnknownCategory(t *testing.T) {
+	testEnv.truncateParts(t)
+
+	_, err := testEnv.pool.Exec(
+		testContext(t),
+		`
+			INSERT INTO platform.parts (
+				id,
+				name,
+				description,
+				price,
+				stock_quantity,
+				category
+			)
+			VALUES ($1, $2, $3, $4, $5, $6)
+		`,
+		uuid.MustParse("7d4a1f4f-07cc-48b2-b7c7-f6201f981402"),
+		"unknown part",
+		"part with unsupported category",
+		10,
+		1,
+		99,
+	)
+
+	require.Error(t, err)
+	var postgresError *pgconn.PgError
+	require.ErrorAs(t, err, &postgresError)
+	assert.Equal(t, "23514", postgresError.Code)
 }
 
 type partFixture struct {
@@ -273,8 +368,8 @@ func insertPart(t *testing.T, fixture partFixture) domain.Part {
 		Manufacturer:  fixture.Manufacturer,
 		Tags:          tags,
 		Metadata:      metadata,
-		CreatedAt:     &createdAt,
-		UpdatedAt:     &updatedAt,
+		CreatedAt:     createdAt,
+		UpdatedAt:     updatedAt,
 	}
 }
 

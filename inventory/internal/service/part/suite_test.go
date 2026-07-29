@@ -1,4 +1,4 @@
-package service
+package part
 
 import (
 	"errors"
@@ -21,7 +21,7 @@ func validPart() domain.Part {
 		Description:   "main engine",
 		Price:         100,
 		StockQuantity: 10,
-		Category:      domain.CATEGORY_ENGINE,
+		Category:      domain.CategoryEngine,
 	}
 }
 
@@ -32,7 +32,7 @@ func secondPart() domain.Part {
 	part.Description = "left wing"
 	part.Price = 200
 	part.StockQuantity = 5
-	part.Category = domain.CATEGORY_WING
+	part.Category = domain.CategoryWing
 	return part
 }
 

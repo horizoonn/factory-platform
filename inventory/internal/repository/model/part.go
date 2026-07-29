@@ -19,8 +19,8 @@ type Part struct {
 	Manufacturer  *Manufacturer
 	Tags          []string
 	Metadata      map[string]*Value
-	CreatedAt     *time.Time
-	UpdatedAt     *time.Time
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 type Dimensions struct {

@@ -1,4 +1,4 @@
-package service
+package part
 
 import (
 	"context"
@@ -7,9 +7,12 @@ import (
 	"github.com/horizoonn/factory-platform/inventory/internal/domain"
 )
 
-func (s *Service) ListParts(ctx context.Context, filter domain.PartsFilter) ([]domain.Part, error) {
+func (s *Service) ListParts(
+	ctx context.Context,
+	filter domain.PartsFilter,
+) ([]domain.Part, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("list parts context: %w", err)
+		return nil, fmt.Errorf("list parts: %w", err)
 	}
 
 	parts, err := s.repository.ListParts(ctx, filter)

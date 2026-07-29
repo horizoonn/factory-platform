@@ -1,4 +1,4 @@
-package service
+package part
 
 import (
 	"context"
@@ -12,9 +12,9 @@ type Service struct {
 	repository Repository
 }
 
-func NewService(repo Repository) *Service {
+func NewService(repository Repository) *Service {
 	return &Service{
-		repository: repo,
+		repository: repository,
 	}
 }
 
