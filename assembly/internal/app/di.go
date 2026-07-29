@@ -25,6 +25,7 @@ import (
 
 type diContainer struct {
 	cfg config.Config
+	log *logger.Logger
 
 	postgresPool          *pgxpool.Pool
 	orderPaidConsumer     *consumerfranz.Consumer
@@ -37,8 +38,11 @@ type diContainer struct {
 	outboxDispatcher     *outboxdispatcher.Dispatcher
 }
 
-func newDIContainer(cfg config.Config) *diContainer {
-	return &diContainer{cfg: cfg}
+func newDIContainer(cfg config.Config, log *logger.Logger) *diContainer {
+	return &diContainer{
+		cfg: cfg,
+		log: log,
+	}
 }
 
 func (d *diContainer) InitPostgresPool(ctx context.Context) error {
@@ -62,8 +66,8 @@ func (d *diContainer) InitOrderPaidConsumer(ctx context.Context) error {
 
 	kafkaConsumer, err := consumerfranz.NewConsumer(
 		d.cfg.OrderPaidConsumer(),
-		consumerfranz.WithLogger(logger.Default()),
-		consumerfranz.WithMiddlewares(kafkamiddleware.Logging(logger.Default())),
+		consumerfranz.WithLogger(d.log),
+		consumerfranz.WithMiddlewares(kafkamiddleware.Logging(d.log)),
 	)
 	if err != nil {
 		return err
@@ -116,6 +120,7 @@ func (d *diContainer) AssemblyService() *assemblyservice.Service {
 		d.assemblyService = assemblyservice.NewService(
 			d.OutboxRepository(),
 			d.ShipAssembledEncoder(),
+			uuid.NewRandom,
 		)
 	}
 
@@ -161,6 +166,7 @@ func (d *diContainer) InitOutboxDispatcher() error {
 		d.OutboxRepository(),
 		d.shipAssembledProducer,
 		dispatcherConfig,
+		d.log,
 	)
 	if err != nil {
 		return err
@@ -177,14 +183,14 @@ func (d *diContainer) OutboxDispatcher() *outboxdispatcher.Dispatcher {
 func (d *diContainer) Close(ctx context.Context) {
 	if d.orderPaidConsumer != nil {
 		if err := d.orderPaidConsumer.Close(ctx); err != nil {
-			logger.Warn(ctx, "failed to close kafka consumer", zap.Error(err))
+			d.log.Warn(ctx, "failed to close kafka consumer", zap.Error(err))
 		}
 		d.orderPaidConsumer = nil
 	}
 
 	if d.shipAssembledProducer != nil {
 		if err := d.shipAssembledProducer.Close(ctx); err != nil {
-			logger.Warn(ctx, "failed to close kafka producer", zap.Error(err))
+			d.log.Warn(ctx, "failed to close kafka producer", zap.Error(err))
 		}
 		d.shipAssembledProducer = nil
 	}

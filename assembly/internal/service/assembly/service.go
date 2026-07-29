@@ -20,7 +20,7 @@ type ShipAssembledEncoder interface {
 	Encode(event domain.ShipAssembledEvent) (outbox.Event, error)
 }
 
-type IDGenerator func() uuid.UUID
+type IDGenerator func() (uuid.UUID, error)
 
 type Clock func() time.Time
 
@@ -31,11 +31,15 @@ type Service struct {
 	clock                Clock
 }
 
-func NewService(outbox Outbox, shipAssembledEncoder ShipAssembledEncoder) *Service {
+func NewService(
+	outbox Outbox,
+	shipAssembledEncoder ShipAssembledEncoder,
+	idGenerator IDGenerator,
+) *Service {
 	return &Service{
 		outbox:               outbox,
 		shipAssembledEncoder: shipAssembledEncoder,
-		idGenerator:          uuid.New,
+		idGenerator:          idGenerator,
 		clock:                time.Now,
 	}
 }

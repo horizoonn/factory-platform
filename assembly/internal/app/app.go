@@ -17,13 +17,15 @@ import (
 
 type App struct {
 	cfg         config.Config
+	log         *logger.Logger
 	diContainer *diContainer
 }
 
-func New(cfg config.Config) *App {
+func New(cfg config.Config, log *logger.Logger) *App {
 	return &App{
 		cfg:         cfg,
-		diContainer: newDIContainer(cfg),
+		log:         log,
+		diContainer: newDIContainer(cfg, log),
 	}
 }
 
@@ -43,11 +45,11 @@ func (a *App) Run(ctx context.Context) error {
 		return componentError("run outbox dispatcher", err)
 	})
 
-	logger.Info(ctx, "assembly service started")
+	a.log.Info(ctx, "assembly service started")
 
 	err := group.Wait()
 	if ctx.Err() != nil {
-		logger.Info(ctx, "shutdown signal received")
+		a.log.Info(ctx, "shutdown signal received")
 	}
 
 	a.close(ctx)
@@ -55,7 +57,7 @@ func (a *App) Run(ctx context.Context) error {
 		return err
 	}
 
-	logger.Info(ctx, "assembly service stopped")
+	a.log.Info(ctx, "assembly service stopped")
 
 	return nil
 }
@@ -96,7 +98,7 @@ func (a *App) close(ctx context.Context) {
 
 func (a *App) runMigrations(ctx context.Context) error {
 	db := stdlib.OpenDBFromPool(a.diContainer.PostgresPool().PgxPool())
-	defer closeMigrationDB(ctx, db)
+	defer closeMigrationDB(ctx, a.log, db)
 
 	m := migrator.NewMigrator(db, a.cfg.Migrations().Dir())
 	if err := m.Up(ctx); err != nil {
@@ -114,8 +116,8 @@ func componentError(component string, err error) error {
 	return fmt.Errorf("%s: %w", component, err)
 }
 
-func closeMigrationDB(ctx context.Context, db *sql.DB) {
+func closeMigrationDB(ctx context.Context, log *logger.Logger, db *sql.DB) {
 	if err := db.Close(); err != nil {
-		logger.Warn(ctx, "failed to close assembly migration db", zap.Error(err))
+		log.Warn(ctx, "failed to close assembly migration db", zap.Error(err))
 	}
 }
