@@ -49,10 +49,10 @@ func (UnimplementedHandler) PayOrder(ctx context.Context, req *PayOrderRequest, 
 	return r, ht.ErrNotImplemented
 }
 
-// NewError creates *GenericErrorStatusCode from error returned by handler.
+// NewError creates *ErrorResponseStatusCode from error returned by handler.
 //
 // Used for common default response.
-func (UnimplementedHandler) NewError(ctx context.Context, err error) (r *GenericErrorStatusCode) {
-	r = new(GenericErrorStatusCode)
+func (UnimplementedHandler) NewError(ctx context.Context, err error) (r *ErrorResponseStatusCode) {
+	r = new(ErrorResponseStatusCode)
 	return r
 }

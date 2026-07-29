@@ -1,24 +1,21 @@
 package paymentv1
 
 import (
-	"context"
+	"time"
 
 	"google.golang.org/grpc"
 
-	servicedto "github.com/horizoonn/factory-platform/order/internal/service/dto"
 	paymentpb "github.com/horizoonn/factory-platform/shared/pkg/proto/payment/v1"
 )
 
 type Client struct {
-	client paymentpb.PaymentServiceClient
+	client  paymentpb.PaymentServiceClient
+	timeout time.Duration
 }
 
-func NewClient(conn grpc.ClientConnInterface) *Client {
+func NewClient(conn grpc.ClientConnInterface, timeout time.Duration) *Client {
 	return &Client{
-		client: paymentpb.NewPaymentServiceClient(conn),
+		client:  paymentpb.NewPaymentServiceClient(conn),
+		timeout: timeout,
 	}
-}
-
-func (c *Client) PayOrder(ctx context.Context, req servicedto.PaymentRequest) (servicedto.PaymentResponse, error) {
-	return c.payOrder(ctx, req)
 }

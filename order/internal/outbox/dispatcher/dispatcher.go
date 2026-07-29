@@ -42,10 +42,16 @@ type Dispatcher struct {
 	repository Repository
 	producer   Producer
 	config     Config
+	log        *logger.Logger
 	clock      Clock
 }
 
-func NewDispatcher(repository Repository, producer Producer, config Config) (*Dispatcher, error) {
+func NewDispatcher(
+	repository Repository,
+	producer Producer,
+	config Config,
+	log *logger.Logger,
+) (*Dispatcher, error) {
 	if err := config.Validate(); err != nil {
 		return nil, fmt.Errorf("validate outbox dispatcher config: %w", err)
 	}
@@ -54,6 +60,7 @@ func NewDispatcher(repository Repository, producer Producer, config Config) (*Di
 		repository: repository,
 		producer:   producer,
 		config:     config,
+		log:        log,
 		clock:      time.Now,
 	}, nil
 }
@@ -105,7 +112,7 @@ func (d *Dispatcher) processOne(ctx context.Context) (bool, error) {
 	if err := d.repository.MarkPublished(ctx, d.config.WorkerID, event.ID); err != nil {
 		return true, fmt.Errorf("mark outbox event published: %w", err)
 	}
-	logger.Debug(
+	d.log.Debug(
 		ctx,
 		"outbox event published",
 		zap.String("event_id", event.ID.String()),
@@ -131,7 +138,7 @@ func (d *Dispatcher) handlePublishError(
 		); err != nil {
 			return fmt.Errorf("mark outbox event failed: %w", err)
 		}
-		logger.Error(
+		d.log.Error(
 			ctx,
 			"outbox event exhausted retries",
 			zap.String("event_id", event.ID.String()),
@@ -157,7 +164,7 @@ func (d *Dispatcher) handlePublishError(
 	); err != nil {
 		return fmt.Errorf("reschedule outbox event: %w", err)
 	}
-	logger.Warn(
+	d.log.Warn(
 		ctx,
 		"outbox event publish failed; retry scheduled",
 		zap.String("event_id", event.ID.String()),

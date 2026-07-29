@@ -18,6 +18,9 @@ func NewOrderHTTPConfig() (orderHTTPConfig, error) {
 	if err := envconfig.Process("ORDER_HTTP", &config); err != nil {
 		return orderHTTPConfig{}, fmt.Errorf("process order http envconfig: %w", err)
 	}
+	if err := validateAddress(config.Host, config.Port); err != nil {
+		return orderHTTPConfig{}, fmt.Errorf("validate order http address: %w", err)
+	}
 
 	return config, nil
 }

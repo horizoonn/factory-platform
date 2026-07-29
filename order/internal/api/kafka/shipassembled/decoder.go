@@ -21,10 +21,15 @@ func recordToShipAssembledEvent(record kafka.Record) (domain.ShipAssembledEvent,
 
 	occurredAt := msg.GetOccurredAt()
 	if occurredAt == nil {
-		return domain.ShipAssembledEvent{}, errors.New("validate ShipAssembled occurred_at: timestamp is required")
+		return domain.ShipAssembledEvent{}, errors.New(
+			"validate ShipAssembled occurred_at: timestamp is required",
+		)
 	}
 	if err := occurredAt.CheckValid(); err != nil {
-		return domain.ShipAssembledEvent{}, fmt.Errorf("validate ShipAssembled occurred_at: %w", err)
+		return domain.ShipAssembledEvent{}, fmt.Errorf(
+			"validate ShipAssembled occurred_at: %w",
+			err,
+		)
 	}
 
 	eventID, err := parseShipAssembledUUID("event_uuid", msg.GetEventUuid())

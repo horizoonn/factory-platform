@@ -36,7 +36,7 @@ func (r *Repository) MarkPaidAndEnqueueOrderPaid(
 
 		if !created {
 			return fmt.Errorf(
-				"OrderPaid event for order id=%s already exists: %w",
+				"OrderPaid event for order with id=%s already exists: %w",
 				order.ID,
 				domain.ErrOrderAlreadyPaid,
 			)
@@ -64,7 +64,8 @@ func markOrderPaid(
 		SET
 			status = $1,
 			transaction_id = $2,
-			payment_method = $3
+			payment_method = $3,
+			updated_at = NOW()
 		WHERE id = $4
 			AND status = $5
 		RETURNING
@@ -101,16 +102,20 @@ func markOrderPaid(
 			switch status {
 			case domain.OrderStatusPaid, domain.OrderStatusCompleted:
 				return domain.Order{}, fmt.Errorf(
-					"order id=%s has status=%s: %w",
+					"order with id=%s has status=%s: %w",
 					order.ID,
 					status,
 					domain.ErrOrderAlreadyPaid,
 				)
 			case domain.OrderStatusCancelled:
-				return domain.Order{}, fmt.Errorf("order id=%s: %w", order.ID, domain.ErrOrderCancelled)
+				return domain.Order{}, fmt.Errorf(
+					"order with id=%s: %w",
+					order.ID,
+					domain.ErrOrderCancelled,
+				)
 			default:
 				return domain.Order{}, fmt.Errorf(
-					"order id=%s has status=%s: %w",
+					"order with id=%s has status=%s: %w",
 					order.ID,
 					status,
 					domain.ErrInvalidOrderStatus,
@@ -118,12 +123,20 @@ func markOrderPaid(
 			}
 		}
 
-		return domain.Order{}, fmt.Errorf("scan paid order id=%s: %w", order.ID, err)
+		return domain.Order{}, fmt.Errorf(
+			"scan paid order with id=%s: %w",
+			order.ID,
+			err,
+		)
 	}
 
 	updatedOrder, err := converter.OrderModelToDomain(result)
 	if err != nil {
-		return domain.Order{}, fmt.Errorf("convert paid order id=%s to domain: %w", order.ID, err)
+		return domain.Order{}, fmt.Errorf(
+			"convert paid order with id=%s to domain: %w",
+			order.ID,
+			err,
+		)
 	}
 
 	return updatedOrder, nil

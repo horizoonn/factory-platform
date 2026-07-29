@@ -13,6 +13,7 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/horizoonn/factory-platform/order/internal/api/httpmiddleware"
 	"github.com/horizoonn/factory-platform/order/internal/config"
 	"github.com/horizoonn/factory-platform/platform/pkg/database/postgres/migrator"
 	"github.com/horizoonn/factory-platform/platform/pkg/logger"
@@ -20,19 +21,26 @@ import (
 	sharedapi "github.com/horizoonn/factory-platform/shared/api"
 )
 
-const readHeaderTimeout = 5 * time.Second
+const (
+	readHeaderTimeout = 5 * time.Second
+	readTimeout       = 15 * time.Second
+	writeTimeout      = 30 * time.Second
+	idleTimeout       = 60 * time.Second
+)
 
 type App struct {
 	cfg         config.Config
+	log         *logger.Logger
 	diContainer *diContainer
 	httpServer  *http.Server
 	listener    net.Listener
 }
 
-func New(cfg config.Config) *App {
+func New(cfg config.Config, log *logger.Logger) *App {
 	return &App{
 		cfg:         cfg,
-		diContainer: newDIContainer(cfg),
+		log:         log,
+		diContainer: newDIContainer(cfg, log),
 	}
 }
 
@@ -48,7 +56,10 @@ func (a *App) Run(ctx context.Context) error {
 		return componentError("run order http server", a.runHTTP(runCtx))
 	})
 	group.Go(func() error {
-		return componentError("run outbox dispatcher", a.diContainer.OutboxDispatcher().Run(runCtx))
+		return componentError(
+			"run outbox dispatcher",
+			a.diContainer.OutboxDispatcher().Run(runCtx),
+		)
 	})
 	group.Go(func() error {
 		err := a.diContainer.ShipAssembledConsumer().Consume(
@@ -58,11 +69,11 @@ func (a *App) Run(ctx context.Context) error {
 		return componentError("consume ShipAssembled events", err)
 	})
 
-	logger.Info(ctx, "order service started")
+	a.log.Info(ctx, "order service started")
 
 	err := group.Wait()
 	if ctx.Err() != nil {
-		logger.Info(ctx, "shutdown signal received")
+		a.log.Info(ctx, "shutdown signal received")
 	}
 
 	a.closeListener(ctx)
@@ -71,7 +82,7 @@ func (a *App) Run(ctx context.Context) error {
 		return err
 	}
 
-	logger.Info(ctx, "order service stopped")
+	a.log.Info(ctx, "order service stopped")
 
 	return nil
 }
@@ -82,11 +93,16 @@ func (a *App) runHTTP(ctx context.Context) error {
 		serveErr <- a.httpServer.Serve(a.listener)
 	}()
 
-	logger.Info(ctx, "order http server started", zap.String("address", a.cfg.OrderHTTP().Address()))
+	a.log.Info(
+		ctx,
+		"order http server started",
+		zap.String("address", a.cfg.OrderHTTP().Address()),
+	)
 
 	select {
 	case err := <-serveErr:
-		if err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
+		if err != nil && !errors.Is(err, http.ErrServerClosed) &&
+			!errors.Is(err, net.ErrClosed) {
 			return fmt.Errorf("serve order http: %w", err)
 		}
 	case <-ctx.Done():
@@ -129,7 +145,7 @@ func (a *App) init(ctx context.Context) error {
 
 func (a *App) runMigrations(ctx context.Context) error {
 	db := stdlib.OpenDBFromPool(a.diContainer.PostgresPool().PgxPool())
-	defer closeMigrationDB(ctx, db)
+	defer closeMigrationDB(ctx, a.log, db)
 
 	m := migrator.NewMigrator(db, a.cfg.Migrations().Dir())
 	if err := m.Up(ctx); err != nil {
@@ -158,8 +174,11 @@ func (a *App) initHTTPServer() error {
 
 	a.httpServer = &http.Server{
 		Addr:              a.cfg.OrderHTTP().Address(),
-		Handler:           mux,
+		Handler:           httpmiddleware.Wrap(mux, a.log),
 		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		WriteTimeout:      writeTimeout,
+		IdleTimeout:       idleTimeout,
 	}
 
 	return nil
@@ -168,7 +187,11 @@ func (a *App) initHTTPServer() error {
 func (a *App) initListener() error {
 	listener, err := net.Listen("tcp", a.cfg.OrderHTTP().Address())
 	if err != nil {
-		return fmt.Errorf("listen order http address %q: %w", a.cfg.OrderHTTP().Address(), err)
+		return fmt.Errorf(
+			"listen order http address %q: %w",
+			a.cfg.OrderHTTP().Address(),
+			err,
+		)
 	}
 
 	a.listener = listener
@@ -177,14 +200,16 @@ func (a *App) initListener() error {
 }
 
 func (a *App) shutdownHTTPServer(ctx context.Context) error {
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.WithoutCancel(ctx), a.cfg.App().ShutdownTimeout())
+	shutdownCtx, shutdownCancel := context.WithTimeout(
+		context.WithoutCancel(ctx), a.cfg.App().ShutdownTimeout(),
+	)
 	defer shutdownCancel()
 
 	if err := a.httpServer.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown order http server: %w", err)
 	}
 
-	logger.Info(ctx, "order http server stopped gracefully")
+	a.log.Info(ctx, "order http server stopped gracefully")
 
 	return nil
 }
@@ -194,8 +219,9 @@ func (a *App) closeListener(ctx context.Context) {
 		return
 	}
 
-	if err := a.listener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
-		logger.Warn(ctx, "failed to close order http listener", zap.Error(err))
+	if err := a.listener.Close(); err != nil &&
+		!errors.Is(err, net.ErrClosed) {
+		a.log.Warn(ctx, "failed to close order http listener", zap.Error(err))
 	}
 }
 
@@ -217,8 +243,8 @@ func componentError(component string, err error) error {
 	return fmt.Errorf("%s: %w", component, err)
 }
 
-func closeMigrationDB(ctx context.Context, db *sql.DB) {
+func closeMigrationDB(ctx context.Context, log *logger.Logger, db *sql.DB) {
 	if err := db.Close(); err != nil {
-		logger.Warn(ctx, "failed to close order migration db", zap.Error(err))
+		log.Warn(ctx, "failed to close order migration db", zap.Error(err))
 	}
 }

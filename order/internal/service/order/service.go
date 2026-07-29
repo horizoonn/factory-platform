@@ -25,13 +25,14 @@ func NewService(
 	inventoryClient InventoryClient,
 	paymentClient PaymentClient,
 	orderPaidEncoder OrderPaidEncoder,
+	idGenerator IDGenerator,
 ) *Service {
 	return &Service{
 		repository:       repository,
 		inventoryClient:  inventoryClient,
 		paymentClient:    paymentClient,
 		orderPaidEncoder: orderPaidEncoder,
-		idGenerator:      uuid.New,
+		idGenerator:      idGenerator,
 		clock:            time.Now,
 	}
 }
@@ -60,13 +61,6 @@ type OrderPaidEncoder interface {
 	Encode(event domain.OrderPaidEvent) (outbox.Event, error)
 }
 
-type IDGenerator func() uuid.UUID
+type IDGenerator func() (uuid.UUID, error)
 
 type Clock func() time.Time
-
-func (s *Service) validateContext(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	return nil
-}

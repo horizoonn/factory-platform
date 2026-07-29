@@ -5,6 +5,11 @@ info:
   version: 1.0.0
   description: API for managing spaceship build orders
 
+servers:
+  - url: /
+
+security: []
+
 x-ogen:
   target: ./shared/pkg/openapi/order/v1
   package: order_v1

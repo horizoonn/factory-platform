@@ -32,10 +32,10 @@ type Handler interface {
 	//
 	// POST /api/v1/orders/{order_uuid}/pay
 	PayOrder(ctx context.Context, req *PayOrderRequest, params PayOrderParams) (PayOrderRes, error)
-	// NewError creates *GenericErrorStatusCode from error returned by handler.
+	// NewError creates *ErrorResponseStatusCode from error returned by handler.
 	//
 	// Used for common default response.
-	NewError(ctx context.Context, err error) *GenericErrorStatusCode
+	NewError(ctx context.Context, err error) *ErrorResponseStatusCode
 }
 
 // Server implements http server based on OpenAPI v3 specification and

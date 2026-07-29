@@ -2,7 +2,6 @@ package orderv1
 
 import (
 	"context"
-	"errors"
 
 	"github.com/horizoonn/factory-platform/order/internal/domain"
 	servicedto "github.com/horizoonn/factory-platform/order/internal/service/dto"
@@ -22,15 +21,6 @@ func (h *Handler) CreateOrder(
 		PartIDs: req.PartUuids,
 	})
 	if err != nil {
-		if errors.Is(err, domain.ErrUserIDRequired) {
-			return badRequest("user id is required"), nil
-		}
-		if errors.Is(err, domain.ErrEmptyParts) {
-			return badRequest("parts list is empty"), nil
-		}
-		if errors.Is(err, domain.ErrPartsNotFound) {
-			return badRequest("some parts not found"), nil
-		}
 		return nil, err
 	}
 

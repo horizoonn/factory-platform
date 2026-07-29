@@ -9,78 +9,50 @@ import (
 	"github.com/google/uuid"
 )
 
-func (s *GenericErrorStatusCode) Error() string {
+func (s *ErrorResponseStatusCode) Error() string {
 	return fmt.Sprintf("code %d: %+v", s.StatusCode, s.Response)
 }
 
-// Ref: #/components/schemas/bad_request_error
-type BadRequestError struct {
-	// HTTP status code.
-	Code int `json:"code"`
-	// Error message.
-	Message string `json:"message"`
-}
+type CancelOrderBadRequest ErrorResponse
 
-// GetCode returns the value of Code.
-func (s *BadRequestError) GetCode() int {
-	return s.Code
-}
+func (*CancelOrderBadRequest) cancelOrderRes() {}
 
-// GetMessage returns the value of Message.
-func (s *BadRequestError) GetMessage() string {
-	return s.Message
-}
+type CancelOrderConflict ErrorResponse
 
-// SetCode sets the value of Code.
-func (s *BadRequestError) SetCode(val int) {
-	s.Code = val
-}
+func (*CancelOrderConflict) cancelOrderRes() {}
 
-// SetMessage sets the value of Message.
-func (s *BadRequestError) SetMessage(val string) {
-	s.Message = val
-}
+type CancelOrderGatewayTimeout ErrorResponse
 
-func (*BadRequestError) cancelOrderRes() {}
-func (*BadRequestError) createOrderRes() {}
-func (*BadRequestError) getOrderRes()    {}
-func (*BadRequestError) payOrderRes()    {}
+func (*CancelOrderGatewayTimeout) cancelOrderRes() {}
+
+type CancelOrderInternalServerError ErrorResponse
+
+func (*CancelOrderInternalServerError) cancelOrderRes() {}
 
 // CancelOrderNoContent is response for CancelOrder operation.
 type CancelOrderNoContent struct{}
 
 func (*CancelOrderNoContent) cancelOrderRes() {}
 
-// Ref: #/components/schemas/conflict_error
-type ConflictError struct {
-	// HTTP status code.
-	Code int `json:"code"`
-	// Error message.
-	Message string `json:"message"`
-}
+type CancelOrderNotFound ErrorResponse
 
-// GetCode returns the value of Code.
-func (s *ConflictError) GetCode() int {
-	return s.Code
-}
+func (*CancelOrderNotFound) cancelOrderRes() {}
 
-// GetMessage returns the value of Message.
-func (s *ConflictError) GetMessage() string {
-	return s.Message
-}
+type CreateOrderBadGateway ErrorResponse
 
-// SetCode sets the value of Code.
-func (s *ConflictError) SetCode(val int) {
-	s.Code = val
-}
+func (*CreateOrderBadGateway) createOrderRes() {}
 
-// SetMessage sets the value of Message.
-func (s *ConflictError) SetMessage(val string) {
-	s.Message = val
-}
+type CreateOrderBadRequest ErrorResponse
 
-func (*ConflictError) cancelOrderRes() {}
-func (*ConflictError) payOrderRes()    {}
+func (*CreateOrderBadRequest) createOrderRes() {}
+
+type CreateOrderGatewayTimeout ErrorResponse
+
+func (*CreateOrderGatewayTimeout) createOrderRes() {}
+
+type CreateOrderInternalServerError ErrorResponse
+
+func (*CreateOrderInternalServerError) createOrderRes() {}
 
 // Ref: #/components/schemas/create_order_request
 type CreateOrderRequest struct {
@@ -140,170 +112,91 @@ func (s *CreateOrderResponse) SetTotalPrice(val float64) {
 
 func (*CreateOrderResponse) createOrderRes() {}
 
-// Ref: #/components/schemas/generic_error
-type GenericError struct {
-	// HTTP status code.
-	Code OptInt `json:"code"`
-	// Error message.
-	Message OptString `json:"message"`
+type CreateOrderServiceUnavailable ErrorResponse
+
+func (*CreateOrderServiceUnavailable) createOrderRes() {}
+
+// Ref: #/components/schemas/error_response
+type ErrorResponse struct {
+	// Stable machine-readable error code.
+	Code string `json:"code"`
+	// Safe human-readable error message.
+	Message string `json:"message"`
+	// Request identifier for log correlation.
+	RequestID OptString `json:"request_id"`
 }
 
 // GetCode returns the value of Code.
-func (s *GenericError) GetCode() OptInt {
+func (s *ErrorResponse) GetCode() string {
 	return s.Code
 }
 
 // GetMessage returns the value of Message.
-func (s *GenericError) GetMessage() OptString {
+func (s *ErrorResponse) GetMessage() string {
 	return s.Message
 }
 
+// GetRequestID returns the value of RequestID.
+func (s *ErrorResponse) GetRequestID() OptString {
+	return s.RequestID
+}
+
 // SetCode sets the value of Code.
-func (s *GenericError) SetCode(val OptInt) {
+func (s *ErrorResponse) SetCode(val string) {
 	s.Code = val
 }
 
 // SetMessage sets the value of Message.
-func (s *GenericError) SetMessage(val OptString) {
+func (s *ErrorResponse) SetMessage(val string) {
 	s.Message = val
 }
 
-// GenericErrorStatusCode wraps GenericError with StatusCode.
-type GenericErrorStatusCode struct {
+// SetRequestID sets the value of RequestID.
+func (s *ErrorResponse) SetRequestID(val OptString) {
+	s.RequestID = val
+}
+
+// ErrorResponseStatusCode wraps ErrorResponse with StatusCode.
+type ErrorResponseStatusCode struct {
 	StatusCode int
-	Response   GenericError
+	Response   ErrorResponse
 }
 
 // GetStatusCode returns the value of StatusCode.
-func (s *GenericErrorStatusCode) GetStatusCode() int {
+func (s *ErrorResponseStatusCode) GetStatusCode() int {
 	return s.StatusCode
 }
 
 // GetResponse returns the value of Response.
-func (s *GenericErrorStatusCode) GetResponse() GenericError {
+func (s *ErrorResponseStatusCode) GetResponse() ErrorResponse {
 	return s.Response
 }
 
 // SetStatusCode sets the value of StatusCode.
-func (s *GenericErrorStatusCode) SetStatusCode(val int) {
+func (s *ErrorResponseStatusCode) SetStatusCode(val int) {
 	s.StatusCode = val
 }
 
 // SetResponse sets the value of Response.
-func (s *GenericErrorStatusCode) SetResponse(val GenericError) {
+func (s *ErrorResponseStatusCode) SetResponse(val ErrorResponse) {
 	s.Response = val
 }
 
-// Ref: #/components/schemas/internal_server_error
-type InternalServerError struct {
-	// HTTP status code.
-	Code int `json:"code"`
-	// Error message.
-	Message string `json:"message"`
-}
+type GetOrderBadRequest ErrorResponse
 
-// GetCode returns the value of Code.
-func (s *InternalServerError) GetCode() int {
-	return s.Code
-}
+func (*GetOrderBadRequest) getOrderRes() {}
 
-// GetMessage returns the value of Message.
-func (s *InternalServerError) GetMessage() string {
-	return s.Message
-}
+type GetOrderGatewayTimeout ErrorResponse
 
-// SetCode sets the value of Code.
-func (s *InternalServerError) SetCode(val int) {
-	s.Code = val
-}
+func (*GetOrderGatewayTimeout) getOrderRes() {}
 
-// SetMessage sets the value of Message.
-func (s *InternalServerError) SetMessage(val string) {
-	s.Message = val
-}
+type GetOrderInternalServerError ErrorResponse
 
-func (*InternalServerError) cancelOrderRes() {}
-func (*InternalServerError) createOrderRes() {}
-func (*InternalServerError) getOrderRes()    {}
-func (*InternalServerError) payOrderRes()    {}
+func (*GetOrderInternalServerError) getOrderRes() {}
 
-// Ref: #/components/schemas/not_found_error
-type NotFoundError struct {
-	// HTTP status code.
-	Code int `json:"code"`
-	// Error message.
-	Message string `json:"message"`
-}
+type GetOrderNotFound ErrorResponse
 
-// GetCode returns the value of Code.
-func (s *NotFoundError) GetCode() int {
-	return s.Code
-}
-
-// GetMessage returns the value of Message.
-func (s *NotFoundError) GetMessage() string {
-	return s.Message
-}
-
-// SetCode sets the value of Code.
-func (s *NotFoundError) SetCode(val int) {
-	s.Code = val
-}
-
-// SetMessage sets the value of Message.
-func (s *NotFoundError) SetMessage(val string) {
-	s.Message = val
-}
-
-func (*NotFoundError) cancelOrderRes() {}
-func (*NotFoundError) getOrderRes()    {}
-func (*NotFoundError) payOrderRes()    {}
-
-// NewOptInt returns new OptInt with value set to v.
-func NewOptInt(v int) OptInt {
-	return OptInt{
-		Value: v,
-		Set:   true,
-	}
-}
-
-// OptInt is optional int.
-type OptInt struct {
-	Value int
-	Set   bool
-}
-
-// IsSet returns true if OptInt was set.
-func (o OptInt) IsSet() bool { return o.Set }
-
-// Reset unsets value.
-func (o *OptInt) Reset() {
-	var v int
-	o.Value = v
-	o.Set = false
-}
-
-// SetTo sets value to v.
-func (o *OptInt) SetTo(v int) {
-	o.Set = true
-	o.Value = v
-}
-
-// Get returns value and boolean that denotes whether value was set.
-func (o OptInt) Get() (v int, ok bool) {
-	if !o.Set {
-		return v, false
-	}
-	return o.Value, true
-}
-
-// Or returns value if set, or given parameter if does not.
-func (o OptInt) Or(d int) int {
-	if v, ok := o.Get(); ok {
-		return v
-	}
-	return d
-}
+func (*GetOrderNotFound) getOrderRes() {}
 
 // NewOptPaymentMethod returns new OptPaymentMethod with value set to v.
 func NewOptPaymentMethod(v PaymentMethod) OptPaymentMethod {
@@ -588,6 +481,30 @@ func (s *OrderStatus) UnmarshalText(data []byte) error {
 	}
 }
 
+type PayOrderBadGateway ErrorResponse
+
+func (*PayOrderBadGateway) payOrderRes() {}
+
+type PayOrderBadRequest ErrorResponse
+
+func (*PayOrderBadRequest) payOrderRes() {}
+
+type PayOrderConflict ErrorResponse
+
+func (*PayOrderConflict) payOrderRes() {}
+
+type PayOrderGatewayTimeout ErrorResponse
+
+func (*PayOrderGatewayTimeout) payOrderRes() {}
+
+type PayOrderInternalServerError ErrorResponse
+
+func (*PayOrderInternalServerError) payOrderRes() {}
+
+type PayOrderNotFound ErrorResponse
+
+func (*PayOrderNotFound) payOrderRes() {}
+
 // Ref: #/components/schemas/pay_order_request
 type PayOrderRequest struct {
 	PaymentMethod PaymentMethod `json:"payment_method"`
@@ -620,6 +537,10 @@ func (s *PayOrderResponse) SetTransactionUUID(val uuid.UUID) {
 }
 
 func (*PayOrderResponse) payOrderRes() {}
+
+type PayOrderServiceUnavailable ErrorResponse
+
+func (*PayOrderServiceUnavailable) payOrderRes() {}
 
 // Payment method.
 // Ref: #/components/schemas/payment_method

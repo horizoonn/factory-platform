@@ -7,10 +7,12 @@ import (
 
 	"github.com/horizoonn/factory-platform/order/internal/domain"
 	servicedto "github.com/horizoonn/factory-platform/order/internal/service/dto"
+	"github.com/horizoonn/factory-platform/platform/pkg/logger"
 )
 
 type Handler struct {
 	service OrderService
+	log     *logger.Logger
 }
 
 type OrderService interface {
@@ -20,8 +22,9 @@ type OrderService interface {
 	CancelOrder(ctx context.Context, id uuid.UUID) error
 }
 
-func NewHandler(service OrderService) *Handler {
+func NewHandler(service OrderService, log *logger.Logger) *Handler {
 	return &Handler{
 		service: service,
+		log:     log,
 	}
 }

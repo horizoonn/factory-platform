@@ -9,8 +9,11 @@ import (
 	"github.com/horizoonn/factory-platform/order/internal/domain"
 )
 
-func (s *Service) GetOrder(ctx context.Context, orderID uuid.UUID) (domain.Order, error) {
-	if err := s.validateContext(ctx); err != nil {
+func (s *Service) GetOrder(
+	ctx context.Context,
+	orderID uuid.UUID,
+) (domain.Order, error) {
+	if err := ctx.Err(); err != nil {
 		return domain.Order{}, fmt.Errorf("get order: %w", err)
 	}
 
@@ -20,7 +23,11 @@ func (s *Service) GetOrder(ctx context.Context, orderID uuid.UUID) (domain.Order
 
 	order, err := s.repository.GetOrder(ctx, orderID)
 	if err != nil {
-		return domain.Order{}, fmt.Errorf("get order id=%s from repository: %w", orderID, err)
+		return domain.Order{}, fmt.Errorf(
+			"get order with id=%s from repository: %w",
+			orderID,
+			err,
+		)
 	}
 
 	return order, nil

@@ -30,10 +30,12 @@ type OrderHTTPConfig interface {
 
 type InventoryGRPCConfig interface {
 	Address() string
+	Timeout() time.Duration
 }
 
 type PaymentGRPCConfig interface {
 	Address() string
+	Timeout() time.Duration
 }
 
 type MigrationsConfig interface {

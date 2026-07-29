@@ -3,25 +3,34 @@ package health
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"time"
 
+	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
 	postgrespool "github.com/horizoonn/factory-platform/platform/pkg/database/postgres/pool"
+	"github.com/horizoonn/factory-platform/platform/pkg/logger"
 )
 
 type Checker struct {
 	pool         postgrespool.Pool
 	grpcConns    map[string]*grpc.ClientConn
+	log          *logger.Logger
 	checkTimeout time.Duration
 }
 
-func NewChecker(pool postgrespool.Pool, grpcConns map[string]*grpc.ClientConn) *Checker {
+func NewChecker(
+	pool postgrespool.Pool,
+	grpcConns map[string]*grpc.ClientConn,
+	log *logger.Logger,
+) *Checker {
 	return &Checker{
 		pool:         pool,
 		grpcConns:    grpcConns,
+		log:          log,
 		checkTimeout: 3 * time.Second,
 	}
 }
@@ -34,7 +43,8 @@ func (c *Checker) Handler(w http.ResponseWriter, r *http.Request) {
 	healthy := true
 
 	if err := c.pool.Ping(ctx); err != nil {
-		checks["database"] = err.Error()
+		checks["database"] = "unavailable"
+		c.log.Warn(ctx, "health check failed", zap.String("dependency", "database"), zap.Error(err))
 		healthy = false
 	} else {
 		checks["database"] = "ok"
@@ -42,21 +52,39 @@ func (c *Checker) Handler(w http.ResponseWriter, r *http.Request) {
 
 	for name, conn := range c.grpcConns {
 		if err := c.checkGRPC(ctx, conn); err != nil {
-			checks[name] = err.Error()
+			checks[name] = "unavailable"
+			c.log.Warn(ctx, "health check failed", zap.String("dependency", name), zap.Error(err))
 			healthy = false
 		} else {
 			checks[name] = "ok"
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	status := "healthy"
+	statusCode := http.StatusOK
 	if !healthy {
-		w.WriteHeader(http.StatusServiceUnavailable)
-	} else {
-		w.WriteHeader(http.StatusOK)
+		status = "unhealthy"
+		statusCode = http.StatusServiceUnavailable
 	}
-	if err := json.NewEncoder(w).Encode(checks); err != nil {
-		http.Error(w, "failed to encode response", http.StatusInternalServerError)
+
+	body, err := json.Marshal(struct {
+		Status       string            `json:"status"`
+		Dependencies map[string]string `json:"dependencies"`
+	}{
+		Status:       status,
+		Dependencies: checks,
+	})
+	if err != nil {
+		c.log.Error(ctx, "encode health response", zap.Error(err))
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(statusCode)
+	if _, err := w.Write(body); err != nil {
+		c.log.Warn(ctx, "write health response", zap.Error(err))
 	}
 }
 
@@ -67,7 +95,7 @@ func (c *Checker) checkGRPC(ctx context.Context, conn *grpc.ClientConn) error {
 		return err
 	}
 	if resp.GetStatus() != healthpb.HealthCheckResponse_SERVING {
-		return context.DeadlineExceeded
+		return fmt.Errorf("grpc health status is %s", resp.GetStatus())
 	}
 	return nil
 }
