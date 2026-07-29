@@ -1,4 +1,4 @@
-package repository
+package part
 
 import (
 	"context"
@@ -10,14 +10,28 @@ import (
 	"github.com/horizoonn/factory-platform/inventory/internal/repository/model"
 )
 
-func (r *Repository) ListParts(ctx context.Context, filter domain.PartsFilter) ([]domain.Part, error) {
+func (r *Repository) ListParts(
+	ctx context.Context,
+	filter domain.PartsFilter,
+) ([]domain.Part, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.pool.OpTimeout())
 	defer cancel()
 
 	query := `
-	SELECT id, name, description, price, stock_quantity, category, dimensions,
-		manufacturer, tags, metadata, created_at, updated_at
-	FROM platform.parts
+		SELECT
+			id,
+			name,
+			description,
+			price,
+			stock_quantity,
+			category,
+			dimensions,
+			manufacturer,
+			tags,
+			metadata,
+			created_at,
+			updated_at
+		FROM platform.parts
 	`
 
 	const maxFilterConditions = 5
@@ -50,8 +64,9 @@ func (r *Repository) ListParts(ctx context.Context, filter domain.PartsFilter) (
 	}
 
 	if len(conditions) > 0 {
-		query += "WHERE " + strings.Join(conditions, "\n\tAND ")
+		query += "\tWHERE " + strings.Join(conditions, "\n\t\tAND ")
 	}
+	query += "\n\tORDER BY id"
 
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {

@@ -1,9 +1,9 @@
 package converter
 
 import (
+	"fmt"
+
 	"github.com/google/uuid"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/horizoonn/factory-platform/inventory/internal/domain"
@@ -28,15 +28,8 @@ func PartToProto(part *domain.Part) *inventorypb.Part {
 		}
 	}
 
-	var createdAtProto *timestamppb.Timestamp
-	if part.CreatedAt != nil {
-		createdAtProto = timestamppb.New(*part.CreatedAt)
-	}
-
-	var updatedAtProto *timestamppb.Timestamp
-	if part.UpdatedAt != nil {
-		updatedAtProto = timestamppb.New(*part.UpdatedAt)
-	}
+	createdAtProto := timestamppb.New(part.CreatedAt)
+	updatedAtProto := timestamppb.New(part.UpdatedAt)
 
 	var dimensionsProto *inventorypb.Dimensions
 	if part.Dimensions != nil {
@@ -115,16 +108,24 @@ func FilterToDomain(filter *inventorypb.PartsFilter) (domain.PartsFilter, error)
 	ids := make([]uuid.UUID, 0, len(filter.GetUuids()))
 	for _, rawID := range filter.GetUuids() {
 		id, err := uuid.Parse(rawID)
-		if err != nil {
-			return domain.PartsFilter{}, status.Errorf(codes.InvalidArgument, "invalid uuid: %s", rawID)
+		if err != nil || id == uuid.Nil {
+			return domain.PartsFilter{}, fmt.Errorf("invalid part uuid %q", rawID)
 		}
 
 		ids = append(ids, id)
 	}
 
 	categories := make([]domain.Category, 0, len(filter.GetCategories()))
-	for _, category := range filter.GetCategories() {
-		categories = append(categories, domain.Category(category))
+	for _, rawCategory := range filter.GetCategories() {
+		category := domain.Category(rawCategory)
+		if !category.IsValid() {
+			return domain.PartsFilter{}, fmt.Errorf(
+				"invalid part category %q",
+				rawCategory.String(),
+			)
+		}
+
+		categories = append(categories, category)
 	}
 
 	return domain.PartsFilter{

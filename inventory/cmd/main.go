@@ -17,7 +17,8 @@ import (
 func main() {
 	cfg := config.NewConfigMust()
 
-	if err := logger.InitWithConfig(cfg.Logger()); err != nil {
+	log, err := logger.New(cfg.Logger())
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "init logger: %v\n", err)
 		os.Exit(1)
 	}
@@ -29,18 +30,18 @@ func main() {
 		}
 	}()
 	defer func() {
-		if err := logger.Sync(); err != nil {
-			logger.Warn(context.Background(), "failed to sync logger", zap.Error(err))
+		if err := log.Sync(); err != nil {
+			log.Warn(context.Background(), "failed to sync logger", zap.Error(err))
 		}
 	}()
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer cancel()
 
-	a := app.New(cfg)
+	a := app.New(cfg, log)
 
 	if err := a.Run(ctx); err != nil {
-		logger.Error(ctx, "run inventory app failed", zap.Error(err))
+		log.Error(ctx, "run inventory app failed", zap.Error(err))
 		exitCode = 1
 		return
 	}

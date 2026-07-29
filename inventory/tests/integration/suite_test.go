@@ -20,7 +20,11 @@ import (
 	tcpostgres "github.com/horizoonn/factory-platform/platform/pkg/testcontainers/postgres"
 )
 
-const testTimeout = time.Minute
+const (
+	testTimeout     = time.Minute
+	teardownTimeout = 30 * time.Second
+	postgresImage   = "postgres:18.1-bookworm"
+)
 
 var testEnv *environment
 
@@ -32,9 +36,9 @@ type environment struct {
 
 func TestMain(m *testing.M) {
 	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
-	defer cancel()
 
 	env, err := newEnvironment(ctx)
+	cancel()
 	if err != nil {
 		panic(err)
 	}
@@ -42,7 +46,10 @@ func TestMain(m *testing.M) {
 
 	code := m.Run()
 
-	if err := env.close(context.Background()); err != nil {
+	teardownCtx, teardownCancel := context.WithTimeout(context.Background(), teardownTimeout)
+	err = env.close(teardownCtx)
+	teardownCancel()
+	if err != nil {
 		panic(err)
 	}
 
@@ -52,6 +59,7 @@ func TestMain(m *testing.M) {
 func newEnvironment(ctx context.Context) (*environment, error) {
 	container, err := tcpostgres.NewContainer(
 		ctx,
+		tcpostgres.WithImage(postgresImage),
 		tcpostgres.WithDatabase("inventory"),
 		tcpostgres.WithUsername("inventory"),
 		tcpostgres.WithPassword("inventory"),

@@ -33,22 +33,20 @@ func PartModelToDomain(part model.Part) domain.Part {
 		}
 	}
 
-	domainPart := domain.NewPart(
-		part.ID,
-		part.Name,
-		part.Description,
-		part.Price,
-		part.StockQuantity,
-		part.Category,
-		dimensions,
-		manufacturer,
-		part.Tags,
-		metadata,
-		part.CreatedAt,
-		part.UpdatedAt,
-	)
-
-	return *domainPart
+	return domain.Part{
+		ID:            part.ID,
+		Name:          part.Name,
+		Description:   part.Description,
+		Price:         part.Price,
+		StockQuantity: part.StockQuantity,
+		Category:      domain.Category(part.Category),
+		Dimensions:    dimensions,
+		Manufacturer:  manufacturer,
+		Tags:          part.Tags,
+		Metadata:      metadata,
+		CreatedAt:     part.CreatedAt,
+		UpdatedAt:     part.UpdatedAt,
+	}
 }
 
 func valueToDomain(v *model.Value) *domain.Value {

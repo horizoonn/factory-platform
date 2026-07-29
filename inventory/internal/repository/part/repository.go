@@ -1,4 +1,4 @@
-package repository
+package part
 
 import (
 	"github.com/horizoonn/factory-platform/platform/pkg/database/postgres/pool"

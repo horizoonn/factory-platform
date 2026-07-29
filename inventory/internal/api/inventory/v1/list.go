@@ -8,22 +8,28 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/horizoonn/factory-platform/inventory/internal/converter"
-	"github.com/horizoonn/factory-platform/inventory/internal/domain"
 	inventorypb "github.com/horizoonn/factory-platform/shared/pkg/proto/inventory/v1"
 )
 
-func (s *Server) ListParts(ctx context.Context, req *inventorypb.ListPartsRequest) (*inventorypb.ListPartsResponse, error) {
+func (s *Server) ListParts(
+	ctx context.Context,
+	req *inventorypb.ListPartsRequest,
+) (*inventorypb.ListPartsResponse, error) {
 	filter, err := converter.FilterToDomain(req.GetFilter())
 	if err != nil {
-		return nil, err
+		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
 	parts, err := s.service.ListParts(ctx, filter)
 	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return nil, status.Errorf(codes.NotFound, "parts not found")
+		switch {
+		case errors.Is(err, context.Canceled):
+			return nil, status.Error(codes.Canceled, "request canceled")
+		case errors.Is(err, context.DeadlineExceeded):
+			return nil, status.Error(codes.DeadlineExceeded, "request deadline exceeded")
+		default:
+			return nil, status.Error(codes.Internal, "internal error")
 		}
-		return nil, status.Errorf(codes.Internal, "internal error")
 	}
 
 	return &inventorypb.ListPartsResponse{

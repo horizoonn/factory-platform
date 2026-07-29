@@ -23,6 +23,7 @@ import (
 	"github.com/horizoonn/factory-platform/inventory/internal/config"
 	"github.com/horizoonn/factory-platform/platform/pkg/database/postgres/migrator"
 	"github.com/horizoonn/factory-platform/platform/pkg/logger"
+	grpcmiddleware "github.com/horizoonn/factory-platform/platform/pkg/middleware/grpc"
 	"github.com/horizoonn/factory-platform/platform/pkg/swaggerui"
 	sharedapi "github.com/horizoonn/factory-platform/shared/api"
 	inventoryv1 "github.com/horizoonn/factory-platform/shared/pkg/proto/inventory/v1"
@@ -32,6 +33,7 @@ const readHeaderTimeout = 5 * time.Second
 
 type App struct {
 	cfg           config.Config
+	log           *logger.Logger
 	diContainer   *diContainer
 	grpcServer    *grpc.Server
 	httpServer    *http.Server
@@ -41,9 +43,10 @@ type App struct {
 	gatewayCancel context.CancelFunc
 }
 
-func New(cfg config.Config) *App {
+func New(cfg config.Config, log *logger.Logger) *App {
 	return &App{
 		cfg:         cfg,
+		log:         log,
 		diContainer: newDIContainer(cfg),
 	}
 }
@@ -63,11 +66,11 @@ func (a *App) Run(ctx context.Context) error {
 		return componentError("run inventory http gateway", a.runHTTP(runCtx))
 	})
 
-	logger.Info(ctx, "inventory service started")
+	a.log.Info(ctx, "inventory service started")
 
 	err := group.Wait()
 	if ctx.Err() != nil {
-		logger.Info(ctx, "shutdown signal received")
+		a.log.Info(ctx, "shutdown signal received")
 	}
 
 	a.closeListeners(ctx)
@@ -76,7 +79,7 @@ func (a *App) Run(ctx context.Context) error {
 		return err
 	}
 
-	logger.Info(ctx, "inventory service stopped")
+	a.log.Info(ctx, "inventory service stopped")
 
 	return nil
 }
@@ -87,11 +90,16 @@ func (a *App) runGRPC(ctx context.Context) error {
 		serveErr <- a.grpcServer.Serve(a.grpcListener)
 	}()
 
-	logger.Info(ctx, "inventory grpc server started", zap.String("address", a.cfg.InventoryGRPC().Address()))
+	a.log.Info(
+		ctx,
+		"inventory grpc server started",
+		zap.String("address", a.cfg.InventoryGRPC().Address()),
+	)
 
 	select {
 	case err := <-serveErr:
-		if err != nil && !errors.Is(err, grpc.ErrServerStopped) && !errors.Is(err, net.ErrClosed) {
+		if err != nil && !errors.Is(err, grpc.ErrServerStopped) &&
+			!errors.Is(err, net.ErrClosed) {
 			return fmt.Errorf("serve inventory grpc: %w", err)
 		}
 	case <-ctx.Done():
@@ -107,11 +115,16 @@ func (a *App) runHTTP(ctx context.Context) error {
 		serveErr <- a.httpServer.Serve(a.httpListener)
 	}()
 
-	logger.Info(ctx, "inventory http gateway started", zap.String("address", a.cfg.InventoryHTTP().Address()))
+	a.log.Info(
+		ctx,
+		"inventory http gateway started",
+		zap.String("address", a.cfg.InventoryHTTP().Address()),
+	)
 
 	select {
 	case err := <-serveErr:
-		if err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
+		if err != nil && !errors.Is(err, http.ErrServerClosed) &&
+			!errors.Is(err, net.ErrClosed) {
 			return fmt.Errorf("serve inventory http gateway: %w", err)
 		}
 	case <-ctx.Done():
@@ -147,7 +160,7 @@ func (a *App) init(ctx context.Context) error {
 
 func (a *App) runMigrations(ctx context.Context) error {
 	db := stdlib.OpenDBFromPool(a.diContainer.PostgresPool().PgxPool())
-	defer closeMigrationDB(ctx, db)
+	defer closeMigrationDB(ctx, a.log, db)
 
 	m := migrator.NewMigrator(db, a.cfg.Migrations().Dir())
 	if err := m.Up(ctx); err != nil {
@@ -160,7 +173,11 @@ func (a *App) runMigrations(ctx context.Context) error {
 func (a *App) initGRPCListener() error {
 	listener, err := net.Listen("tcp", a.cfg.InventoryGRPC().Address())
 	if err != nil {
-		return fmt.Errorf("listen inventory grpc address %q: %w", a.cfg.InventoryGRPC().Address(), err)
+		return fmt.Errorf(
+			"listen inventory grpc address %q: %w",
+			a.cfg.InventoryGRPC().Address(),
+			err,
+		)
 	}
 
 	a.grpcListener = listener
@@ -171,7 +188,11 @@ func (a *App) initGRPCListener() error {
 func (a *App) initHTTPListener() error {
 	listener, err := net.Listen("tcp", a.cfg.InventoryHTTP().Address())
 	if err != nil {
-		return fmt.Errorf("listen inventory http address %q: %w", a.cfg.InventoryHTTP().Address(), err)
+		return fmt.Errorf(
+			"listen inventory http address %q: %w",
+			a.cfg.InventoryHTTP().Address(),
+			err,
+		)
 	}
 
 	a.httpListener = listener
@@ -186,7 +207,10 @@ func (a *App) initGRPCServer() error {
 	}
 
 	a.grpcServer = grpc.NewServer(
-		grpc.UnaryInterceptor(protovalidatemiddleware.UnaryServerInterceptor(validator)),
+		grpc.ChainUnaryInterceptor(
+			grpcmiddleware.Logging(a.log),
+			protovalidatemiddleware.UnaryServerInterceptor(validator),
+		),
 	)
 
 	inventoryv1.RegisterInventoryServiceServer(a.grpcServer, a.diContainer.InventoryV1API())
@@ -271,29 +295,31 @@ func (a *App) shutdownGRPCServer(ctx context.Context) {
 
 	select {
 	case <-shutdownDone:
-		logger.Info(ctx, "inventory grpc server stopped gracefully")
+		a.log.Info(ctx, "inventory grpc server stopped gracefully")
 	case <-time.After(a.cfg.App().ShutdownTimeout()):
-		logger.Warn(ctx, "graceful shutdown timeout exceeded, stopping grpc server forcefully")
+		a.log.Warn(ctx, "graceful shutdown timeout exceeded, stopping grpc server forcefully")
 		a.grpcServer.Stop()
 	}
 }
 
 func (a *App) shutdownHTTPServer(ctx context.Context) error {
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.WithoutCancel(ctx), a.cfg.App().ShutdownTimeout())
+	shutdownCtx, shutdownCancel := context.WithTimeout(
+		context.WithoutCancel(ctx), a.cfg.App().ShutdownTimeout(),
+	)
 	defer shutdownCancel()
 
 	if err := a.httpServer.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown inventory http gateway: %w", err)
 	}
 
-	logger.Info(ctx, "inventory http gateway stopped gracefully")
+	a.log.Info(ctx, "inventory http gateway stopped gracefully")
 
 	return nil
 }
 
 func (a *App) closeListeners(ctx context.Context) {
-	closeListener(ctx, a.grpcListener, "inventory grpc")
-	closeListener(ctx, a.httpListener, "inventory http")
+	closeListener(ctx, a.log, a.grpcListener, "inventory grpc")
+	closeListener(ctx, a.log, a.httpListener, "inventory http")
 }
 
 func (a *App) close(ctx context.Context) {
@@ -313,18 +339,29 @@ func componentError(component string, err error) error {
 	return fmt.Errorf("%s: %w", component, err)
 }
 
-func closeListener(ctx context.Context, listener net.Listener, component string) {
+func closeListener(
+	ctx context.Context,
+	log *logger.Logger,
+	listener net.Listener,
+	component string,
+) {
 	if listener == nil {
 		return
 	}
 
-	if err := listener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
-		logger.Warn(ctx, "failed to close listener", zap.String("component", component), zap.Error(err))
+	if err := listener.Close(); err != nil &&
+		!errors.Is(err, net.ErrClosed) {
+		log.Warn(
+			ctx,
+			"failed to close listener",
+			zap.String("component", component),
+			zap.Error(err),
+		)
 	}
 }
 
-func closeMigrationDB(ctx context.Context, db *sql.DB) {
+func closeMigrationDB(ctx context.Context, log *logger.Logger, db *sql.DB) {
 	if err := db.Close(); err != nil {
-		logger.Warn(ctx, "failed to close inventory migration db", zap.Error(err))
+		log.Warn(ctx, "failed to close inventory migration db", zap.Error(err))
 	}
 }

@@ -9,12 +9,21 @@ import (
 type Category int32
 
 const (
-	CATEGORY_UNKNOWN  Category = 0
-	CATEGORY_ENGINE   Category = 1
-	CATEGORY_FUEL     Category = 2
-	CATEGORY_PORTHOLE Category = 3
-	CATEGORY_WING     Category = 4
+	CategoryUnknown  Category = 0
+	CategoryEngine   Category = 1
+	CategoryFuel     Category = 2
+	CategoryPorthole Category = 3
+	CategoryWing     Category = 4
 )
+
+func (c Category) IsValid() bool {
+	switch c {
+	case CategoryEngine, CategoryFuel, CategoryPorthole, CategoryWing:
+		return true
+	default:
+		return false
+	}
+}
 
 type Part struct {
 	ID            uuid.UUID
@@ -27,38 +36,8 @@ type Part struct {
 	Manufacturer  *Manufacturer
 	Tags          []string
 	Metadata      map[string]*Value
-	CreatedAt     *time.Time
-	UpdatedAt     *time.Time
-}
-
-func NewPart(
-	id uuid.UUID,
-	name string,
-	description string,
-	price float64,
-	stockQuantity int64,
-	category int32,
-	dimensions *Dimensions,
-	manufacturer *Manufacturer,
-	tags []string,
-	metadata map[string]*Value,
-	createdAt *time.Time,
-	updatedAt *time.Time,
-) *Part {
-	return &Part{
-		ID:            id,
-		Name:          name,
-		Description:   description,
-		Price:         price,
-		StockQuantity: stockQuantity,
-		Category:      Category(category),
-		Dimensions:    dimensions,
-		Manufacturer:  manufacturer,
-		Tags:          tags,
-		Metadata:      metadata,
-		CreatedAt:     createdAt,
-		UpdatedAt:     updatedAt,
-	}
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 type Dimensions struct {
