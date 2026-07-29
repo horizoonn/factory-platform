@@ -19,13 +19,13 @@ var (
 	assemblyStartedAt = time.Date(2026, time.July, 11, 9, 0, 0, 0, time.UTC)
 	errEncoder        = errors.New("encoder error")
 	errOutbox         = errors.New("outbox error")
+	errIDGenerator    = errors.New("id generator error")
 )
 
 func newTestService(outboxMock Outbox, encoder ShipAssembledEncoder) *Service {
-	service := NewService(outboxMock, encoder)
-	service.idGenerator = func() uuid.UUID {
-		return shipAssembledID
-	}
+	service := NewService(outboxMock, encoder, func() (uuid.UUID, error) {
+		return shipAssembledID, nil
+	})
 	service.clock = func() time.Time {
 		return assemblyStartedAt
 	}

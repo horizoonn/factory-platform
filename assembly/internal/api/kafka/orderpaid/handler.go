@@ -2,6 +2,7 @@ package orderpaid
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/horizoonn/factory-platform/assembly/internal/domain"
@@ -30,8 +31,22 @@ func (h *Handler) Handle(ctx context.Context, record kafka.Record) error {
 	}
 
 	if err := h.service.Assemble(ctx, event); err != nil {
-		return fmt.Errorf("assemble paid order: %w", err)
+		wrappedErr := fmt.Errorf("assemble paid order: %w", err)
+		if isPermanentAssembleError(err) {
+			return consumer.Permanent(wrappedErr)
+		}
+
+		return wrappedErr
 	}
 
 	return nil
+}
+
+func isPermanentAssembleError(err error) bool {
+	return errors.Is(err, domain.ErrEventIDRequired) ||
+		errors.Is(err, domain.ErrOrderIDRequired) ||
+		errors.Is(err, domain.ErrUserIDRequired) ||
+		errors.Is(err, domain.ErrPaymentMethodRequired) ||
+		errors.Is(err, domain.ErrTransactionIDRequired) ||
+		errors.Is(err, domain.ErrOccurredAtRequired)
 }

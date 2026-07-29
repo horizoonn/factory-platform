@@ -3,6 +3,7 @@ package dispatcher
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/horizoonn/factory-platform/assembly/internal/outbox"
 	"github.com/horizoonn/factory-platform/assembly/internal/outbox/mocks"
 	"github.com/horizoonn/factory-platform/platform/pkg/kafka"
+	"github.com/horizoonn/factory-platform/platform/pkg/logger"
 )
 
 func TestDispatcher_ProcessOne_Published(t *testing.T) {
@@ -135,6 +137,190 @@ func TestDispatcher_ProcessOne_MaxAttempts(t *testing.T) {
 	assert.True(t, processed)
 }
 
+func TestDispatcher_ProcessOne_ClaimError(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	errRepository := errors.New("claim failed")
+	repository := mocks.NewRepository(t)
+	dispatcher := newTestDispatcher(t, repository, mocks.NewProducer(t))
+
+	repository.EXPECT().
+		ClaimOne(ctx, dispatcherWorkerID, dispatcherConfig().LeaseDuration).
+		Return(outbox.Event{}, false, errRepository).
+		Once()
+
+	processed, err := dispatcher.processOne(ctx)
+
+	assert.False(t, processed)
+	require.ErrorIs(t, err, errRepository)
+}
+
+func TestDispatcher_ProcessOne_MarkPublishedError(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	event := dispatcherEventFixture(1)
+	errRepository := errors.New("mark published failed")
+	repository := mocks.NewRepository(t)
+	producer := mocks.NewProducer(t)
+	dispatcher := newTestDispatcher(t, repository, producer)
+
+	repository.EXPECT().
+		ClaimOne(ctx, dispatcherWorkerID, dispatcherConfig().LeaseDuration).
+		Return(event, true, nil).
+		Once()
+	producer.EXPECT().
+		Publish(mock.Anything, event.Topic, dispatcherMessage(event)).
+		Return(nil).
+		Once()
+	repository.EXPECT().
+		MarkPublished(ctx, dispatcherWorkerID, event.ID).
+		Return(errRepository).
+		Once()
+
+	processed, err := dispatcher.processOne(ctx)
+
+	assert.True(t, processed)
+	require.ErrorIs(t, err, errRepository)
+}
+
+func TestDispatcher_ProcessOne_RescheduleError(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	event := dispatcherEventFixture(1)
+	errPublish := errors.New("publish failed")
+	errRepository := errors.New("reschedule failed")
+	repository := mocks.NewRepository(t)
+	producer := mocks.NewProducer(t)
+	dispatcher := newTestDispatcher(t, repository, producer)
+
+	repository.EXPECT().
+		ClaimOne(ctx, dispatcherWorkerID, dispatcherConfig().LeaseDuration).
+		Return(event, true, nil).
+		Once()
+	producer.EXPECT().
+		Publish(mock.Anything, event.Topic, dispatcherMessage(event)).
+		Return(errPublish).
+		Once()
+	repository.EXPECT().
+		Reschedule(
+			ctx,
+			dispatcherWorkerID,
+			event.ID,
+			dispatcherNow.Add(time.Second),
+			errPublish.Error(),
+		).
+		Return(errRepository).
+		Once()
+
+	processed, err := dispatcher.processOne(ctx)
+
+	assert.True(t, processed)
+	require.ErrorIs(t, err, errRepository)
+}
+
+func TestDispatcher_ProcessOne_MarkFailedError(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	config := dispatcherConfig()
+	event := dispatcherEventFixture(config.MaxAttempts)
+	errPublish := errors.New("publish failed")
+	errRepository := errors.New("mark failed failed")
+	repository := mocks.NewRepository(t)
+	producer := mocks.NewProducer(t)
+	dispatcher := newTestDispatcher(t, repository, producer)
+
+	repository.EXPECT().
+		ClaimOne(ctx, dispatcherWorkerID, config.LeaseDuration).
+		Return(event, true, nil).
+		Once()
+	producer.EXPECT().
+		Publish(mock.Anything, event.Topic, dispatcherMessage(event)).
+		Return(errPublish).
+		Once()
+	repository.EXPECT().
+		MarkFailed(ctx, dispatcherWorkerID, event.ID, errPublish.Error()).
+		Return(errRepository).
+		Once()
+
+	processed, err := dispatcher.processOne(ctx)
+
+	assert.True(t, processed)
+	require.ErrorIs(t, err, errRepository)
+}
+
+func TestDispatcher_ProcessOne_ParentContextCanceledDuringPublish(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	event := dispatcherEventFixture(1)
+	repository := mocks.NewRepository(t)
+	producer := mocks.NewProducer(t)
+	dispatcher := newTestDispatcher(t, repository, producer)
+
+	repository.EXPECT().
+		ClaimOne(ctx, dispatcherWorkerID, dispatcherConfig().LeaseDuration).
+		Return(event, true, nil).
+		Once()
+	producer.EXPECT().
+		Publish(mock.Anything, event.Topic, dispatcherMessage(event)).
+		RunAndReturn(func(context.Context, string, kafka.Message) error {
+			cancel()
+			return context.Canceled
+		}).
+		Once()
+
+	processed, err := dispatcher.processOne(ctx)
+
+	assert.True(t, processed)
+	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestDispatcher_ProcessOne_PublishTimeoutIsRescheduled(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	event := dispatcherEventFixture(1)
+	repository := mocks.NewRepository(t)
+	producer := mocks.NewProducer(t)
+	config := dispatcherConfig()
+	config.PublishTimeout = time.Millisecond
+
+	dispatcher, err := NewDispatcher(repository, producer, config, logger.NewNop())
+	require.NoError(t, err)
+	dispatcher.clock = func() time.Time { return dispatcherNow }
+
+	repository.EXPECT().
+		ClaimOne(ctx, dispatcherWorkerID, config.LeaseDuration).
+		Return(event, true, nil).
+		Once()
+	producer.EXPECT().
+		Publish(mock.Anything, event.Topic, dispatcherMessage(event)).
+		RunAndReturn(func(ctx context.Context, _ string, _ kafka.Message) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}).
+		Once()
+	repository.EXPECT().
+		Reschedule(
+			ctx,
+			dispatcherWorkerID,
+			event.ID,
+			dispatcherNow.Add(time.Second),
+			context.DeadlineExceeded.Error(),
+		).
+		Return(nil).
+		Once()
+
+	processed, err := dispatcher.processOne(ctx)
+
+	require.NoError(t, err)
+	assert.True(t, processed)
+}
+
 func TestRetryBackoff(t *testing.T) {
 	t.Parallel()
 
@@ -152,6 +338,14 @@ func TestRetryBackoff(t *testing.T) {
 		got := retryBackoff(tt.attempt, time.Second, time.Minute)
 		assert.Equal(t, tt.want, got)
 	}
+}
+
+func TestTruncateError(t *testing.T) {
+	t.Parallel()
+
+	message := strings.Repeat("я", maxStoredErrorRunes+1)
+
+	assert.Len(t, []rune(truncateError(message)), maxStoredErrorRunes)
 }
 
 const dispatcherWorkerID = "assembly-worker-1"
@@ -173,7 +367,12 @@ func dispatcherConfig() Config {
 func newTestDispatcher(t *testing.T, repository Repository, producer Producer) *Dispatcher {
 	t.Helper()
 
-	dispatcher, err := NewDispatcher(repository, producer, dispatcherConfig())
+	dispatcher, err := NewDispatcher(
+		repository,
+		producer,
+		dispatcherConfig(),
+		logger.NewNop(),
+	)
 	require.NoError(t, err)
 	dispatcher.clock = func() time.Time { return dispatcherNow }
 
@@ -191,5 +390,13 @@ func dispatcherEventFixture(attempts int) outbox.Event {
 		Headers:       map[string]string{"event-type": "events.v1.ShipAssembled"},
 		AvailableAt:   dispatcherNow,
 		Attempts:      attempts,
+	}
+}
+
+func dispatcherMessage(event outbox.Event) kafka.Message {
+	return kafka.Message{
+		Key:     event.Key,
+		Value:   event.Payload,
+		Headers: kafka.TextHeaders(event.Headers),
 	}
 }
