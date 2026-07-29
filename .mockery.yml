@@ -112,6 +112,13 @@ packages:
     interfaces:
       Repository:
 
+  github.com/horizoonn/factory-platform/inventory/internal/api/inventory/v1:
+    config:
+      dir: "inventory/internal/api/inventory/v1/mocks"
+      filename: "mock_inventory_service.go"
+    interfaces:
+      InventoryService:
+
   github.com/horizoonn/factory-platform/inventory/internal/config:
     config:
       dir: "inventory/internal/config/mocks"
