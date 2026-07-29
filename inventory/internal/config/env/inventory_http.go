@@ -18,6 +18,9 @@ func NewInventoryHTTPConfig() (inventoryHTTPConfig, error) {
 	if err := envconfig.Process("INVENTORY_HTTP", &config); err != nil {
 		return inventoryHTTPConfig{}, fmt.Errorf("process inventory http envconfig: %w", err)
 	}
+	if err := validateAddress(config.Host, config.Port); err != nil {
+		return inventoryHTTPConfig{}, fmt.Errorf("validate inventory http config: %w", err)
+	}
 
 	return config, nil
 }

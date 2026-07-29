@@ -18,6 +18,9 @@ func NewInventoryGRPCConfig() (inventoryGRPCConfig, error) {
 	if err := envconfig.Process("INVENTORY_GRPC", &config); err != nil {
 		return inventoryGRPCConfig{}, fmt.Errorf("process inventory grpc envconfig: %w", err)
 	}
+	if err := validateAddress(config.Host, config.Port); err != nil {
+		return inventoryGRPCConfig{}, fmt.Errorf("validate inventory grpc config: %w", err)
+	}
 
 	return config, nil
 }

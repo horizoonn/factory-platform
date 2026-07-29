@@ -1,7 +1,9 @@
 package env
 
 import (
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/kelseyhightower/envconfig"
 )
@@ -15,6 +17,9 @@ func NewMigrationsConfig() (migrationsConfig, error) {
 
 	if err := envconfig.Process("INVENTORY_MIGRATIONS", &config); err != nil {
 		return migrationsConfig{}, fmt.Errorf("process inventory migrations envconfig: %w", err)
+	}
+	if strings.TrimSpace(config.DirValue) == "" {
+		return migrationsConfig{}, errors.New("inventory migrations directory is required")
 	}
 
 	return config, nil
