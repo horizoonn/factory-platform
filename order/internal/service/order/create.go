@@ -10,8 +10,11 @@ import (
 	servicedto "github.com/horizoonn/factory-platform/order/internal/service/dto"
 )
 
-func (s *Service) CreateOrder(ctx context.Context, req servicedto.CreateOrderRequest) (domain.Order, error) {
-	if err := s.validateContext(ctx); err != nil {
+func (s *Service) CreateOrder(
+	ctx context.Context,
+	req servicedto.CreateOrderRequest,
+) (domain.Order, error) {
+	if err := ctx.Err(); err != nil {
 		return domain.Order{}, fmt.Errorf("create order: %w", err)
 	}
 
@@ -43,13 +46,22 @@ func (s *Service) CreateOrder(ctx context.Context, req servicedto.CreateOrderReq
 		totalPrice += part.Price
 	}
 
-	idGenerator := s.idGenerator
-	if idGenerator == nil {
-		idGenerator = uuid.New
+	orderID, err := s.idGenerator()
+	if err != nil {
+		return domain.Order{}, fmt.Errorf(
+			"generate order uuid: %w",
+			err,
+		)
+	}
+	if orderID == uuid.Nil {
+		return domain.Order{}, fmt.Errorf(
+			"generate order uuid: %w",
+			domain.ErrGeneratedIDRequired,
+		)
 	}
 
 	order := domain.Order{
-		ID:         idGenerator(),
+		ID:         orderID,
 		UserID:     req.UserID,
 		PartIDs:    req.PartIDs,
 		TotalPrice: totalPrice,

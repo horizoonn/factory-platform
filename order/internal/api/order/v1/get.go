@@ -2,8 +2,7 @@ package orderv1
 
 import (
 	"context"
-	"errors"
-	"log/slog"
+	"fmt"
 
 	"github.com/horizoonn/factory-platform/order/internal/converter"
 	"github.com/horizoonn/factory-platform/order/internal/domain"
@@ -20,24 +19,16 @@ func (h *Handler) GetOrder(
 
 	order, err := h.service.GetOrder(ctx, params.OrderUUID)
 	if err != nil {
-		if errors.Is(err, domain.ErrOrderIDRequired) {
-			return badRequest("order id is required"), nil
-		}
-		if errors.Is(err, domain.ErrNotFound) {
-			return notFound("order not found"), nil
-		}
 		return nil, err
 	}
 
 	dto, err := converter.OrderToOpenAPI(order)
 	if err != nil {
-		slog.Error(
-			"corrupted order data in database",
-			"order_id", order.ID,
-			"status", order.Status,
-			"error", err,
+		return nil, fmt.Errorf(
+			"convert order with id=%s to openapi response: %w",
+			order.ID,
+			err,
 		)
-		return internalError(), nil
 	}
 
 	return dto, nil

@@ -1,7 +1,9 @@
 package env
 
 import (
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/kelseyhightower/envconfig"
 )
@@ -15,6 +17,9 @@ func NewMigrationsConfig() (migrationsConfig, error) {
 
 	if err := envconfig.Process("ORDER_MIGRATIONS", &config); err != nil {
 		return migrationsConfig{}, fmt.Errorf("process order migrations envconfig: %w", err)
+	}
+	if strings.TrimSpace(config.DirValue) == "" {
+		return migrationsConfig{}, errors.New("order migrations directory is required")
 	}
 
 	return config, nil

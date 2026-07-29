@@ -25,8 +25,9 @@ func TestService_PayOrder(t *testing.T) {
 			paymentClient *mocks.PaymentClient,
 			orderPaidEncoder *mocks.OrderPaidEncoder,
 		)
-		want    domain.Order
-		wantErr error
+		idGenerator IDGenerator
+		want        domain.Order
+		wantErr     error
 	}{
 		{
 			name: "success",
@@ -184,6 +185,100 @@ func TestService_PayOrder(t *testing.T) {
 			wantErr: errClient,
 		},
 		{
+			name: "error payment transaction id is nil",
+			req: servicedto.PayOrderRequest{
+				OrderID:       orderID,
+				PaymentMethod: domain.PaymentMethodCard,
+			},
+			setupMocks: func(
+				ctx context.Context,
+				repository *mocks.Repository,
+				paymentClient *mocks.PaymentClient,
+				_ *mocks.OrderPaidEncoder,
+			) {
+				order := validOrder()
+
+				repository.EXPECT().
+					GetOrder(ctx, orderID).
+					Return(order, nil).
+					Once()
+
+				paymentClient.EXPECT().
+					PayOrder(ctx, servicedto.PaymentRequest{
+						OrderID:       orderID,
+						UserID:        userID,
+						PaymentMethod: domain.PaymentMethodCard,
+					}).
+					Return(servicedto.PaymentResponse{}, nil).
+					Once()
+			},
+			wantErr: domain.ErrTransactionIDRequired,
+		},
+		{
+			name: "error generate event id",
+			req: servicedto.PayOrderRequest{
+				OrderID:       orderID,
+				PaymentMethod: domain.PaymentMethodCard,
+			},
+			setupMocks: func(
+				ctx context.Context,
+				repository *mocks.Repository,
+				paymentClient *mocks.PaymentClient,
+				_ *mocks.OrderPaidEncoder,
+			) {
+				order := validOrder()
+
+				repository.EXPECT().
+					GetOrder(ctx, orderID).
+					Return(order, nil).
+					Once()
+
+				paymentClient.EXPECT().
+					PayOrder(ctx, servicedto.PaymentRequest{
+						OrderID:       orderID,
+						UserID:        userID,
+						PaymentMethod: domain.PaymentMethodCard,
+					}).
+					Return(servicedto.PaymentResponse{TransactionID: transactionID}, nil).
+					Once()
+			},
+			idGenerator: func() (uuid.UUID, error) {
+				return uuid.Nil, errIDGenerator
+			},
+			wantErr: errIDGenerator,
+		},
+		{
+			name: "error generated event id is nil",
+			req: servicedto.PayOrderRequest{
+				OrderID:       orderID,
+				PaymentMethod: domain.PaymentMethodCard,
+			},
+			setupMocks: func(
+				ctx context.Context,
+				repository *mocks.Repository,
+				paymentClient *mocks.PaymentClient,
+				_ *mocks.OrderPaidEncoder,
+			) {
+				order := validOrder()
+
+				repository.EXPECT().
+					GetOrder(ctx, orderID).
+					Return(order, nil).
+					Once()
+
+				paymentClient.EXPECT().
+					PayOrder(ctx, servicedto.PaymentRequest{
+						OrderID:       orderID,
+						UserID:        userID,
+						PaymentMethod: domain.PaymentMethodCard,
+					}).
+					Return(servicedto.PaymentResponse{TransactionID: transactionID}, nil).
+					Once()
+			},
+			idGenerator: fixedIDGenerator(uuid.Nil),
+			wantErr:     domain.ErrGeneratedIDRequired,
+		},
+		{
 			name: "error encode OrderPaid event",
 			req: servicedto.PayOrderRequest{
 				OrderID:       orderID,
@@ -284,8 +379,17 @@ func TestService_PayOrder(t *testing.T) {
 			repository := mocks.NewRepository(t)
 			paymentClient := mocks.NewPaymentClient(t)
 			orderPaidEncoder := mocks.NewOrderPaidEncoder(t)
-			service := NewService(repository, nil, paymentClient, orderPaidEncoder)
-			service.idGenerator = func() uuid.UUID { return eventID }
+			idGenerator := tt.idGenerator
+			if idGenerator == nil {
+				idGenerator = fixedIDGenerator(eventID)
+			}
+			service := NewService(
+				repository,
+				nil,
+				paymentClient,
+				orderPaidEncoder,
+				idGenerator,
+			)
 			service.clock = func() time.Time { return eventTime }
 
 			if tt.setupMocks != nil {
@@ -313,7 +417,13 @@ func TestService_PayOrder_ContextCanceled(t *testing.T) {
 	repository := mocks.NewRepository(t)
 	paymentClient := mocks.NewPaymentClient(t)
 	orderPaidEncoder := mocks.NewOrderPaidEncoder(t)
-	service := NewService(repository, nil, paymentClient, orderPaidEncoder)
+	service := NewService(
+		repository,
+		nil,
+		paymentClient,
+		orderPaidEncoder,
+		fixedIDGenerator(eventID),
+	)
 
 	got, err := service.PayOrder(ctx, servicedto.PayOrderRequest{
 		OrderID:       orderID,

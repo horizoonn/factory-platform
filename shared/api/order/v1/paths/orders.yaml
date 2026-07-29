@@ -21,17 +21,34 @@ post:
       content:
         application/json:
           schema:
-            $ref: ../components/errors/bad_request_error.yaml
+            $ref: ../components/errors/error_response.yaml
+    '502':
+      description: Invalid response from a dependency service
+      content:
+        application/json:
+          schema:
+            $ref: ../components/errors/error_response.yaml
+    '503':
+      description: Dependency service unavailable
+      content:
+        application/json:
+          schema:
+            $ref: ../components/errors/error_response.yaml
+    '504':
+      description: Dependency request timed out
+      content:
+        application/json:
+          schema:
+            $ref: ../components/errors/error_response.yaml
     '500':
       description: Internal server error
       content:
         application/json:
           schema:
-            $ref: ../components/errors/internal_server_error.yaml
+            $ref: ../components/errors/error_response.yaml
     default:
       description: Unexpected error
       content:
         application/json:
           schema:
-            $ref: ../components/errors/generic_error.yaml
-            
+            $ref: ../components/errors/error_response.yaml

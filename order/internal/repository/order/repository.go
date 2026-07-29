@@ -12,7 +12,10 @@ type Repository struct {
 	outbox Outbox
 }
 
-func NewRepository(pool postgrespool.TransactionalPool, outbox Outbox) *Repository {
+func NewRepository(
+	pool postgrespool.TransactionalPool,
+	outbox Outbox,
+) *Repository {
 	return &Repository{
 		pool:   pool,
 		outbox: outbox,

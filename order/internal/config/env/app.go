@@ -1,6 +1,7 @@
 package env
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -16,6 +17,9 @@ func NewAppConfig() (appConfig, error) {
 
 	if err := envconfig.Process("APP", &config); err != nil {
 		return appConfig{}, fmt.Errorf("process app envconfig: %w", err)
+	}
+	if config.ShutdownTimeoutValue <= 0 {
+		return appConfig{}, errors.New("app shutdown timeout must be positive")
 	}
 
 	return config, nil

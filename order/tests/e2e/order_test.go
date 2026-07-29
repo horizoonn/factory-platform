@@ -114,7 +114,9 @@ func TestOrderService_CancelOrder(t *testing.T) {
 		OrderUUID: created.OrderUUID,
 	})
 	require.NoError(t, err)
-	require.IsType(t, &orderopenapi.ConflictError{}, payRes)
+	conflict, ok := payRes.(*orderopenapi.PayOrderConflict)
+	require.Truef(t, ok, "unexpected pay order response type %T", payRes)
+	assert.Equal(t, "ORDER_CANCELLED", conflict.Code)
 }
 
 func TestOrderService_CreateOrderPartsNotFound(t *testing.T) {
@@ -131,7 +133,9 @@ func TestOrderService_CreateOrderPartsNotFound(t *testing.T) {
 	})
 
 	require.NoError(t, err)
-	require.IsType(t, &orderopenapi.BadRequestError{}, res)
+	badRequest, ok := res.(*orderopenapi.CreateOrderBadRequest)
+	require.Truef(t, ok, "unexpected create order response type %T", res)
+	assert.Equal(t, "PARTS_NOT_FOUND", badRequest.Code)
 }
 
 func newOrderClient(t *testing.T, env *TestEnvironment) *orderopenapi.Client {

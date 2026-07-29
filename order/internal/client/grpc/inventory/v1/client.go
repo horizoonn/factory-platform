@@ -1,25 +1,21 @@
 package inventoryv1
 
 import (
-	"context"
+	"time"
 
-	"github.com/google/uuid"
 	"google.golang.org/grpc"
 
-	"github.com/horizoonn/factory-platform/order/internal/domain"
 	inventorypb "github.com/horizoonn/factory-platform/shared/pkg/proto/inventory/v1"
 )
 
 type Client struct {
-	client inventorypb.InventoryServiceClient
+	client  inventorypb.InventoryServiceClient
+	timeout time.Duration
 }
 
-func NewClient(conn grpc.ClientConnInterface) *Client {
+func NewClient(conn grpc.ClientConnInterface, timeout time.Duration) *Client {
 	return &Client{
-		client: inventorypb.NewInventoryServiceClient(conn),
+		client:  inventorypb.NewInventoryServiceClient(conn),
+		timeout: timeout,
 	}
-}
-
-func (c *Client) ListParts(ctx context.Context, partIDs []uuid.UUID) ([]domain.Part, error) {
-	return c.listParts(ctx, partIDs)
 }

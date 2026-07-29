@@ -105,6 +105,13 @@ packages:
     interfaces:
       OrderService:
 
+  github.com/horizoonn/factory-platform/order/internal/api/order/v1:
+    config:
+      dir: "order/internal/api/order/v1/mocks"
+      filename: "mock_order_service.go"
+    interfaces:
+      OrderService:
+
   github.com/horizoonn/factory-platform/inventory/internal/service/part:
     config:
       dir: "inventory/internal/service/mocks"

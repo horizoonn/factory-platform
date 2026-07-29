@@ -15,6 +15,7 @@ import (
 	"github.com/horizoonn/factory-platform/order/internal/outbox"
 	"github.com/horizoonn/factory-platform/order/internal/outbox/mocks"
 	"github.com/horizoonn/factory-platform/platform/pkg/kafka"
+	"github.com/horizoonn/factory-platform/platform/pkg/logger"
 )
 
 func TestDispatcher_ProcessOne_Published(t *testing.T) {
@@ -274,7 +275,12 @@ func dispatcherConfig() Config {
 func newTestDispatcher(t *testing.T, repository Repository, producer Producer) *Dispatcher {
 	t.Helper()
 
-	dispatcher, err := NewDispatcher(repository, producer, dispatcherConfig())
+	dispatcher, err := NewDispatcher(
+		repository,
+		producer,
+		dispatcherConfig(),
+		logger.NewNop(),
+	)
 	require.NoError(t, err)
 	dispatcher.clock = func() time.Time { return dispatcherNow }
 

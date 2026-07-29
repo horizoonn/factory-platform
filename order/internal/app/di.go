@@ -31,6 +31,7 @@ import (
 
 type diContainer struct {
 	cfg config.Config
+	log *logger.Logger
 
 	postgresPool          *pgxpool.Pool
 	grpcClients           *grpcclients.Clients
@@ -44,15 +45,18 @@ type diContainer struct {
 	orderService     *orderservice.Service
 
 	shipAssembledHandler consumer.Handler
-	orderHandler         orderopenapi.Handler
+	orderHandler         *orderapi.Handler
 	healthChecker        *health.Checker
 
 	outboxDispatcher *outboxdispatcher.Dispatcher
 	orderHTTPServer  http.Handler
 }
 
-func newDIContainer(cfg config.Config) *diContainer {
-	return &diContainer{cfg: cfg}
+func newDIContainer(cfg config.Config, log *logger.Logger) *diContainer {
+	return &diContainer{
+		cfg: cfg,
+		log: log,
+	}
 }
 
 func (d *diContainer) InitPostgresPool(ctx context.Context) error {
@@ -76,7 +80,9 @@ func (d *diContainer) InitGRPCClients() error {
 
 	grpcClients, err := grpcclients.NewClients(
 		d.cfg.InventoryGRPC().Address(),
+		d.cfg.InventoryGRPC().Timeout(),
 		d.cfg.PaymentGRPC().Address(),
+		d.cfg.PaymentGRPC().Timeout(),
 	)
 	if err != nil {
 		return err
@@ -111,8 +117,8 @@ func (d *diContainer) InitShipAssembledConsumer(ctx context.Context) error {
 
 	kafkaConsumer, err := consumerfranz.NewConsumer(
 		d.cfg.ShipAssembledConsumer(),
-		consumerfranz.WithLogger(logger.Default()),
-		consumerfranz.WithMiddlewares(kafkamiddleware.Logging(logger.Default())),
+		consumerfranz.WithLogger(d.log),
+		consumerfranz.WithMiddlewares(kafkamiddleware.Logging(d.log)),
 	)
 	if err != nil {
 		return err
@@ -145,6 +151,7 @@ func (d *diContainer) InitOutboxDispatcher() error {
 		d.OutboxRepository(),
 		d.orderPaidProducer,
 		dispatcherConfig,
+		d.log,
 	)
 	if err != nil {
 		return err
@@ -212,6 +219,7 @@ func (d *diContainer) OrderService() *orderservice.Service {
 			d.grpcClients.Inventory,
 			d.grpcClients.Payment,
 			d.OrderPaidEncoder(),
+			uuid.NewRandom,
 		)
 	}
 
@@ -226,9 +234,9 @@ func (d *diContainer) ShipAssembledHandler() consumer.Handler {
 	return d.shipAssembledHandler
 }
 
-func (d *diContainer) OrderHandler() orderopenapi.Handler {
+func (d *diContainer) OrderHandler() *orderapi.Handler {
 	if d.orderHandler == nil {
-		d.orderHandler = orderapi.NewHandler(d.OrderService())
+		d.orderHandler = orderapi.NewHandler(d.OrderService(), d.log)
 	}
 
 	return d.orderHandler
@@ -243,7 +251,11 @@ func (d *diContainer) HealthChecker() *health.Checker {
 			panic("grpc clients are not initialized")
 		}
 
-		d.healthChecker = health.NewChecker(d.postgresPool, d.grpcClients.Connections())
+		d.healthChecker = health.NewChecker(
+			d.postgresPool,
+			d.grpcClients.Connections(),
+			d.log,
+		)
 	}
 
 	return d.healthChecker
@@ -251,7 +263,13 @@ func (d *diContainer) HealthChecker() *health.Checker {
 
 func (d *diContainer) OrderHTTPServer() (http.Handler, error) {
 	if d.orderHTTPServer == nil {
-		orderServer, err := orderopenapi.NewServer(d.OrderHandler())
+		handler := d.OrderHandler()
+		orderServer, err := orderopenapi.NewServer(
+			handler,
+			orderopenapi.WithErrorHandler(handler.OgenErrorHandler),
+			orderopenapi.WithNotFound(handler.NotFound),
+			orderopenapi.WithMethodNotAllowed(handler.MethodNotAllowed),
+		)
 		if err != nil {
 			return nil, fmt.Errorf("create order openapi server: %w", err)
 		}
@@ -265,21 +283,21 @@ func (d *diContainer) OrderHTTPServer() (http.Handler, error) {
 func (d *diContainer) Close(ctx context.Context) {
 	if d.shipAssembledConsumer != nil {
 		if err := d.shipAssembledConsumer.Close(ctx); err != nil {
-			logger.Warn(ctx, "failed to close kafka consumer", zap.Error(err))
+			d.log.Warn(ctx, "failed to close kafka consumer", zap.Error(err))
 		}
 		d.shipAssembledConsumer = nil
 	}
 
 	if d.orderPaidProducer != nil {
 		if err := d.orderPaidProducer.Close(ctx); err != nil {
-			logger.Warn(ctx, "failed to close kafka producer", zap.Error(err))
+			d.log.Warn(ctx, "failed to close kafka producer", zap.Error(err))
 		}
 		d.orderPaidProducer = nil
 	}
 
 	if d.grpcClients != nil {
 		if err := d.grpcClients.Close(); err != nil {
-			logger.Warn(ctx, "failed to close grpc clients", zap.Error(err))
+			d.log.Warn(ctx, "failed to close grpc clients", zap.Error(err))
 		}
 		d.grpcClients = nil
 	}

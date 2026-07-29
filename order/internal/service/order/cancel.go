@@ -10,7 +10,7 @@ import (
 )
 
 func (s *Service) CancelOrder(ctx context.Context, orderID uuid.UUID) error {
-	if err := s.validateContext(ctx); err != nil {
+	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("cancel order: %w", err)
 	}
 

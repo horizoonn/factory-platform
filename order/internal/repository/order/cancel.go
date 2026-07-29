@@ -11,13 +11,18 @@ import (
 	postgrespool "github.com/horizoonn/factory-platform/platform/pkg/database/postgres/pool"
 )
 
-func (r *Repository) CancelOrder(ctx context.Context, orderID uuid.UUID) error {
+func (r *Repository) CancelOrder(
+	ctx context.Context,
+	orderID uuid.UUID,
+) error {
 	ctx, cancel := context.WithTimeout(ctx, r.pool.OpTimeout())
 	defer cancel()
 
 	const query = `
 		UPDATE platform.orders
-		SET status = $1
+		SET
+			status = $1,
+			updated_at = NOW()
 		WHERE id = $2
 			AND status = $3
 	`
@@ -30,7 +35,7 @@ func (r *Repository) CancelOrder(ctx context.Context, orderID uuid.UUID) error {
 		domain.OrderStatusPendingPayment,
 	)
 	if err != nil {
-		return fmt.Errorf("cancel order id=%s: %w", orderID, err)
+		return fmt.Errorf("cancel order with id=%s: %w", orderID, err)
 	}
 	if tag.RowsAffected() == 1 {
 		return nil
@@ -45,7 +50,12 @@ func (r *Repository) CancelOrder(ctx context.Context, orderID uuid.UUID) error {
 	case domain.OrderStatusCancelled:
 		return nil
 	case domain.OrderStatusPaid, domain.OrderStatusCompleted:
-		return fmt.Errorf("order id=%s has status=%s: %w", orderID, status, domain.ErrOrderAlreadyPaid)
+		return fmt.Errorf(
+			"order id=%s has status=%s: %w",
+			orderID,
+			status,
+			domain.ErrOrderAlreadyPaid,
+		)
 	default:
 		return fmt.Errorf(
 			"order id=%s has status=%s: %w",
@@ -70,10 +80,18 @@ func orderStatus(
 	var status domain.OrderStatus
 	if err := executor.QueryRow(ctx, query, orderID).Scan(&status); err != nil {
 		if errors.Is(err, postgrespool.ErrNoRows) {
-			return domain.OrderStatusUnknown, fmt.Errorf("order id=%s: %w", orderID, domain.ErrNotFound)
+			return domain.OrderStatusUnknown, fmt.Errorf(
+				"order with id=%s: %w",
+				orderID,
+				domain.ErrNotFound,
+			)
 		}
 
-		return domain.OrderStatusUnknown, fmt.Errorf("scan order status id=%s: %w", orderID, err)
+		return domain.OrderStatusUnknown, fmt.Errorf(
+			"scan order status with id=%s: %w",
+			orderID,
+			err,
+		)
 	}
 
 	return status, nil

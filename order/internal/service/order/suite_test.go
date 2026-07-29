@@ -18,9 +18,10 @@ var (
 	eventID       = uuid.MustParse("00000000-0000-0000-0000-000000000005")
 	eventTime     = time.Date(2026, 7, 14, 12, 0, 0, 0, time.UTC)
 
-	errRepository = errors.New("repository error")
-	errClient     = errors.New("client error")
-	errEncoder    = errors.New("encoder error")
+	errRepository  = errors.New("repository error")
+	errClient      = errors.New("client error")
+	errEncoder     = errors.New("encoder error")
+	errIDGenerator = errors.New("id generator error")
 )
 
 func validCreateOrderRequest() servicedto.CreateOrderRequest {
@@ -71,13 +72,34 @@ func newServiceWithOrderID(
 	paymentClient PaymentClient,
 	orderID uuid.UUID,
 ) *Service {
-	service := NewService(repository, inventoryClient, paymentClient, nil)
-	service.idGenerator = func() uuid.UUID {
-		return orderID
-	}
+	service := NewService(repository, inventoryClient, paymentClient, nil, func() (uuid.UUID, error) {
+		return orderID, nil
+	})
 	return service
 }
 
+func newServiceWithIDGenerator(
+	repository Repository,
+	inventoryClient InventoryClient,
+	paymentClient PaymentClient,
+	orderPaidEncoder OrderPaidEncoder,
+	idGenerator IDGenerator,
+) *Service {
+	return NewService(
+		repository,
+		inventoryClient,
+		paymentClient,
+		orderPaidEncoder,
+		idGenerator,
+	)
+}
+
+func fixedIDGenerator(id uuid.UUID) IDGenerator {
+	return func() (uuid.UUID, error) {
+		return id, nil
+	}
+}
+
 func newServiceWithRepository(repository Repository) *Service {
-	return NewService(repository, nil, nil, nil)
+	return NewService(repository, nil, nil, nil, fixedIDGenerator(orderID))
 }

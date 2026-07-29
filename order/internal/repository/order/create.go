@@ -11,7 +11,10 @@ import (
 	postgrespool "github.com/horizoonn/factory-platform/platform/pkg/database/postgres/pool"
 )
 
-func (r *Repository) CreateOrder(ctx context.Context, order domain.Order) (domain.Order, error) {
+func (r *Repository) CreateOrder(
+	ctx context.Context,
+	order domain.Order,
+) (domain.Order, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.pool.OpTimeout())
 	defer cancel()
 

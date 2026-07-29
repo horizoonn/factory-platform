@@ -17,25 +17,10 @@ CREATE TABLE platform.orders (
 CREATE INDEX idx_orders_user_id ON platform.orders(user_id);
 CREATE INDEX idx_orders_status ON platform.orders(status);
 CREATE INDEX idx_orders_created_at ON platform.orders(created_at);
-
-CREATE FUNCTION platform.set_orders_updated_at()
-    RETURNS TRIGGER AS $$
-    BEGIN
-        NEW.updated_at = NOW();
-        RETURN NEW;
-    END;
-    $$ LANGUAGE plpgsql;
-
-CREATE TRIGGER trigger_orders_set_updated_at
-        BEFORE UPDATE ON platform.orders
-        FOR EACH ROW
-        EXECUTE FUNCTION platform.set_orders_updated_at();
 -- +goose StatementEnd
 
 -- +goose Down
 -- +goose StatementBegin
-DROP TRIGGER IF EXISTS trigger_orders_set_updated_at ON platform.orders;
 DROP TABLE IF EXISTS platform.orders;
-DROP FUNCTION IF EXISTS platform.set_orders_updated_at();
 DROP SCHEMA IF EXISTS platform;
 -- +goose StatementEnd

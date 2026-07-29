@@ -15,11 +15,12 @@ import (
 
 func TestService_CreateOrder(t *testing.T) {
 	tests := []struct {
-		name       string
-		req        servicedto.CreateOrderRequest
-		setupMocks func(ctx context.Context, repository *mocks.Repository, inventoryClient *mocks.InventoryClient)
-		want       domain.Order
-		wantErr    error
+		name        string
+		req         servicedto.CreateOrderRequest
+		setupMocks  func(ctx context.Context, repository *mocks.Repository, inventoryClient *mocks.InventoryClient)
+		idGenerator IDGenerator
+		want        domain.Order
+		wantErr     error
 	}{
 		{
 			name: "success",
@@ -107,6 +108,32 @@ func TestService_CreateOrder(t *testing.T) {
 			wantErr: domain.ErrPartsNotFound,
 		},
 		{
+			name: "error generate order id",
+			req:  validCreateOrderRequest(),
+			setupMocks: func(ctx context.Context, _ *mocks.Repository, inventoryClient *mocks.InventoryClient) {
+				inventoryClient.EXPECT().
+					ListParts(ctx, []uuid.UUID{partID}).
+					Return([]domain.Part{validPart()}, nil).
+					Once()
+			},
+			idGenerator: func() (uuid.UUID, error) {
+				return uuid.Nil, errIDGenerator
+			},
+			wantErr: errIDGenerator,
+		},
+		{
+			name: "error generated order id is nil",
+			req:  validCreateOrderRequest(),
+			setupMocks: func(ctx context.Context, _ *mocks.Repository, inventoryClient *mocks.InventoryClient) {
+				inventoryClient.EXPECT().
+					ListParts(ctx, []uuid.UUID{partID}).
+					Return([]domain.Part{validPart()}, nil).
+					Once()
+			},
+			idGenerator: fixedIDGenerator(uuid.Nil),
+			wantErr:     domain.ErrGeneratedIDRequired,
+		},
+		{
 			name: "error create order in repository",
 			req:  validCreateOrderRequest(),
 			setupMocks: func(ctx context.Context, repository *mocks.Repository, inventoryClient *mocks.InventoryClient) {
@@ -132,7 +159,17 @@ func TestService_CreateOrder(t *testing.T) {
 			ctx := context.Background()
 			repository := mocks.NewRepository(t)
 			inventoryClient := mocks.NewInventoryClient(t)
-			service := newServiceWithOrderID(repository, inventoryClient, nil, orderID)
+			idGenerator := tt.idGenerator
+			if idGenerator == nil {
+				idGenerator = fixedIDGenerator(orderID)
+			}
+			service := newServiceWithIDGenerator(
+				repository,
+				inventoryClient,
+				nil,
+				nil,
+				idGenerator,
+			)
 
 			if tt.setupMocks != nil {
 				tt.setupMocks(ctx, repository, inventoryClient)

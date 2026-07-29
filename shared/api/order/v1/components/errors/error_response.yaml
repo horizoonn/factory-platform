@@ -1,0 +1,17 @@
+type: object
+required:
+  - code
+  - message
+properties:
+  code:
+    type: string
+    description: Stable machine-readable error code
+    example: ORDER_NOT_FOUND
+  message:
+    type: string
+    description: Safe human-readable error message
+    example: Order not found
+  request_id:
+    type: string
+    description: Request identifier for log correlation
+    example: 6d1226d4-99df-4d61-9237-b2f52190cc54
